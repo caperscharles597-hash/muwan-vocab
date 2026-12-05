@@ -33,6 +33,8 @@ export function buildSyncPayload(data) {
     lists[date] = {
       date: list.date || date,
       title: list.title || `${date} 词单`,
+      dailyNote: String(list.dailyNote || '').trim(),
+      dailyNoteUpdatedAt: Number(list.dailyNoteUpdatedAt) || 0,
       createdAt: Number(list.createdAt) || 0,
       updatedAt: Number(list.updatedAt) || 0,
       deletedAt: list.deletedAt ? Number(list.deletedAt) : null,
@@ -44,10 +46,12 @@ export function buildSyncPayload(data) {
             meaning: String(w.meaning || '').trim(),
             exampleEn: String(w.exampleEn || '').trim(),
             exampleZh: String(w.exampleZh || '').trim(),
+            note: String(w.note || '').trim(),
             status: w.status === 'mastered' || w.status === 'review' ? w.status : 'unlearned',
             createdAt: Number(w.createdAt) || 0,
             contentUpdatedAt: Number(w.contentUpdatedAt) || 0,
             statusUpdatedAt: Number(w.statusUpdatedAt) || 0,
+            noteUpdatedAt: Number(w.noteUpdatedAt) || 0,
           }))
         : [],
     };
@@ -156,16 +160,26 @@ export function mergeVocabData(localData, remoteData) {
       const { local: lw, remote: rw } = wordMap.get(key);
       if (lw && !rw) {
         mergedWords.push({ ...lw });
-        latestWordTs = Math.max(latestWordTs, Number(lw.contentUpdatedAt) || 0, Number(lw.statusUpdatedAt) || 0);
+        latestWordTs = Math.max(
+          latestWordTs,
+          Number(lw.contentUpdatedAt) || 0,
+          Number(lw.statusUpdatedAt) || 0,
+          Number(lw.noteUpdatedAt) || 0
+        );
         continue;
       }
       if (rw && !lw) {
         mergedWords.push({ ...rw });
-        latestWordTs = Math.max(latestWordTs, Number(rw.contentUpdatedAt) || 0, Number(rw.statusUpdatedAt) || 0);
+        latestWordTs = Math.max(
+          latestWordTs,
+          Number(rw.contentUpdatedAt) || 0,
+          Number(rw.statusUpdatedAt) || 0,
+          Number(rw.noteUpdatedAt) || 0
+        );
         continue;
       }
 
-      // Both sides have this word: merge content by contentUpdatedAt, status by statusUpdatedAt
+      // Both sides have this word: merge content, status, and note independently by timestamp
       const lContentAt = Number(lw.contentUpdatedAt) || Number(lw.createdAt) || 0;
       const rContentAt = Number(rw.contentUpdatedAt) || Number(rw.createdAt) || 0;
       const contentWinner = rContentAt > lContentAt ? rw : lw;
@@ -175,6 +189,11 @@ export function mergeVocabData(localData, remoteData) {
       const rStatusAt = Number(rw.statusUpdatedAt) || 0;
       const statusWinner = rStatusAt > lStatusAt ? rw : lw;
 
+      const lNoteAt = Number(lw.noteUpdatedAt) || 0;
+      const rNoteAt = Number(rw.noteUpdatedAt) || 0;
+      const noteWinner = rNoteAt > lNoteAt ? rw : lw;
+      const noteFallback = noteWinner === rw ? lw : rw;
+
       const mergedWord = {
         id: `${date}::${key}`,
         word: contentWinner.word || contentFallback.word,
@@ -182,6 +201,10 @@ export function mergeVocabData(localData, remoteData) {
         meaning: contentWinner.meaning || contentFallback.meaning || '',
         exampleEn: contentWinner.exampleEn || contentFallback.exampleEn || '',
         exampleZh: contentWinner.exampleZh || contentFallback.exampleZh || '',
+        note:
+          noteWinner.note !== undefined && (rNoteAt !== lNoteAt || noteWinner.note)
+            ? String(noteWinner.note || '').trim()
+            : String(noteFallback.note || '').trim(),
         status: statusWinner.status || 'unlearned',
         createdAt: Math.min(
           Number(lw.createdAt) || Date.now(),
@@ -189,16 +212,35 @@ export function mergeVocabData(localData, remoteData) {
         ),
         contentUpdatedAt: Math.max(lContentAt, rContentAt),
         statusUpdatedAt: Math.max(lStatusAt, rStatusAt),
+        noteUpdatedAt: Math.max(lNoteAt, rNoteAt),
       };
 
-      latestWordTs = Math.max(latestWordTs, mergedWord.contentUpdatedAt, mergedWord.statusUpdatedAt);
+      latestWordTs = Math.max(
+        latestWordTs,
+        mergedWord.contentUpdatedAt,
+        mergedWord.statusUpdatedAt,
+        mergedWord.noteUpdatedAt
+      );
       mergedWords.push(mergedWord);
     }
+
+    const lDailyNoteAt = Number(loc?.dailyNoteUpdatedAt) || 0;
+    const rDailyNoteAt = Number(rem?.dailyNoteUpdatedAt) || 0;
+    const dailyNoteWinner = rDailyNoteAt > lDailyNoteAt ? rem : loc;
+    const dailyNoteFallback = dailyNoteWinner === rem ? loc : rem;
+    const mergedDailyNote =
+      dailyNoteWinner?.dailyNote !== undefined && (rDailyNoteAt !== lDailyNoteAt || dailyNoteWinner.dailyNote)
+        ? String(dailyNoteWinner.dailyNote || '').trim()
+        : String(dailyNoteFallback?.dailyNote || '').trim();
+    const mergedDailyNoteAt = Math.max(lDailyNoteAt, rDailyNoteAt);
+    latestWordTs = Math.max(latestWordTs, mergedDailyNoteAt);
 
     const createdAtCandidates = [Number(loc?.createdAt) || 0, Number(rem?.createdAt) || 0].filter((n) => n > 0);
     mergedLists[date] = {
       date,
       title: (remActiveAt > locActiveAt ? rem?.title : loc?.title) || `${date} 词单`,
+      dailyNote: mergedDailyNote,
+      dailyNoteUpdatedAt: mergedDailyNoteAt,
       createdAt: createdAtCandidates.length ? Math.min(...createdAtCandidates) : Date.now(),
       updatedAt: latestWordTs || Date.now(),
       deletedAt: null,

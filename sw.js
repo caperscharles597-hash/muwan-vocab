@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'muwan-vocab-v1.0.0';
+const CACHE_VERSION = 'muwan-vocab-v1.2.0';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL_ASSETS = [
   './js/parser.js',
   './js/storage.js',
   './js/sync.js',
+  './js/seeos.js',
   './js/speech.js',
   './js/sample-data.js',
   './icons/favicon.svg',
@@ -44,11 +45,12 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept or cache GitHub API / Gist raw content requests
+  // Never intercept or cache GitHub API / Gist or SEEOS API requests
   if (
     url.hostname === 'api.github.com' ||
     url.hostname === 'gist.githubusercontent.com' ||
-    url.hostname.endsWith('.githubusercontent.com')
+    url.hostname.endsWith('.githubusercontent.com') ||
+    url.pathname.includes('/api/v1/')
   ) {
     return;
   }

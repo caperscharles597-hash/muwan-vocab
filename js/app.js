@@ -14,6 +14,18 @@ import {
   saveVocabStore,
 } from './storage.js';
 import { DEFAULT_GIST_FILENAME, extractGistId, SyncManager } from './sync.js';
+import {
+  clearSeeosConfig,
+  enqueueSeeosPayload,
+  flushSeeosOutbox,
+  formatSeeosInboxReport,
+  isSeeosConfigured,
+  loadSeeosConfig,
+  loadSeeosOutbox,
+  normalizeSeeosBaseUrl,
+  postToSeeosInbox,
+  saveSeeosConfig,
+} from './seeos.js';
 
 /**
  * Main UI controller for 「暮湾词笺」.
@@ -23,6 +35,8 @@ const state = {
   store: null,
   settings: loadSettings(),
   gistConfig: loadGistConfig(),
+  seeosConfig: loadSeeosConfig(),
+  seeosCategory: loadSeeosConfig().defaultCategory || '体会',
   activeDate: '',
   mode: 'flashcard', // 'flashcard' | 'quiz'
   filter: 'all', // 'all' | 'review' | 'mastered'
@@ -70,6 +84,13 @@ const els = {
   backExampleSpeakBtn: document.getElementById('back-example-speak-btn'),
   backExampleEn: document.getElementById('back-example-en'),
   backExampleZh: document.getElementById('back-example-zh'),
+  backNoteSection: document.getElementById('back-note-section'),
+  backNoteDisplay: document.getElementById('back-note-display'),
+  backNoteText: document.getElementById('back-note-text'),
+  backNoteEditor: document.getElementById('back-note-editor'),
+  backNoteInput: document.getElementById('back-note-input'),
+  backNoteCancelBtn: document.getElementById('back-note-cancel-btn'),
+  backNoteSaveBtn: document.getElementById('back-note-save-btn'),
 
   quizStage: document.getElementById('quiz-stage'),
   quizRibbon: document.getElementById('quiz-ribbon'),
@@ -83,6 +104,13 @@ const els = {
   quizInput: document.getElementById('quiz-input'),
   quizSubmitBtn: document.getElementById('quiz-submit-btn'),
   quizFeedback: document.getElementById('quiz-feedback'),
+  quizNoteWrap: document.getElementById('quiz-note-wrap'),
+  quizNoteDisplay: document.getElementById('quiz-note-display'),
+  quizNoteText: document.getElementById('quiz-note-text'),
+  quizNoteEditor: document.getElementById('quiz-note-editor'),
+  quizNoteInput: document.getElementById('quiz-note-input'),
+  quizNoteCancelBtn: document.getElementById('quiz-note-cancel-btn'),
+  quizNoteSaveBtn: document.getElementById('quiz-note-save-btn'),
 
   emptyStage: document.getElementById('empty-stage'),
   emptyTitle: document.getElementById('empty-title'),
@@ -133,6 +161,29 @@ const els = {
   importJsonBtn: document.getElementById('import-json-btn'),
   importJsonFile: document.getElementById('import-json-file'),
   settingsOpenSyncBtn: document.getElementById('settings-open-sync-btn'),
+  settingsOpenSeeosBtn: document.getElementById('settings-open-seeos-btn'),
+
+  // SEEOS Inbox modal
+  openSeeosBtn: document.getElementById('open-seeos-btn'),
+  seeosQueueCount: document.getElementById('seeos-queue-count'),
+  seeosModal: document.getElementById('seeos-modal'),
+  seeosOutboxBar: document.getElementById('seeos-outbox-bar'),
+  seeosOutboxText: document.getElementById('seeos-outbox-text'),
+  seeosFlushOutboxBtn: document.getElementById('seeos-flush-outbox-btn'),
+  seeosDateInput: document.getElementById('seeos-date-input'),
+  seeosTitleInput: document.getElementById('seeos-title-input'),
+  seeosDailyNoteInput: document.getElementById('seeos-daily-note-input'),
+  seeosBodyTextarea: document.getElementById('seeos-body-textarea'),
+  seeosResetPreviewBtn: document.getElementById('seeos-reset-preview-btn'),
+  seeosConfigDetails: document.getElementById('seeos-config-details'),
+  seeosUrlInput: document.getElementById('seeos-url-input'),
+  seeosTokenInput: document.getElementById('seeos-token-input'),
+  toggleSeeosTokenBtn: document.getElementById('toggle-seeos-token-btn'),
+  clearSeeosConfigBtn: document.getElementById('clear-seeos-config-btn'),
+  saveSeeosConfigBtn: document.getElementById('save-seeos-config-btn'),
+  seeosCopyBtn: document.getElementById('seeos-copy-btn'),
+  seeosQueueBtn: document.getElementById('seeos-queue-btn'),
+  seeosSendBtn: document.getElementById('seeos-send-btn'),
 
   toastRoot: document.getElementById('toast-root'),
 };
@@ -435,6 +486,12 @@ function renderFlashcard(word, idx, total) {
   } else {
     els.backExampleSection.hidden = true;
   }
+
+  const noteVal = String(word.note || '').trim();
+  els.backNoteDisplay.hidden = false;
+  els.backNoteEditor.hidden = true;
+  els.backNoteDisplay.classList.toggle('has-note', Boolean(noteVal));
+  els.backNoteText.textContent = noteVal || '+ 添加词笺笔记（辨析、联想或造句）';
 }
 
 function maskTargetWordInSentence(sentence, target) {
@@ -471,6 +528,13 @@ function renderQuiz(word, idx, total) {
     els.quizFeedback.hidden = true;
     els.quizSubmitBtn.textContent = '核对拼写';
   }
+
+  const quizNoteVal = String(word.note || '').trim();
+  els.quizNoteWrap.hidden = !state.quizChecked && !quizNoteVal;
+  els.quizNoteDisplay.hidden = false;
+  els.quizNoteEditor.hidden = true;
+  els.quizNoteDisplay.classList.toggle('has-note', Boolean(quizNoteVal));
+  els.quizNoteText.textContent = quizNoteVal || '+ 随手记一句拼写卡点或联想笔记';
 }
 
 function renderStudyDock(word, idx, total) {
@@ -504,6 +568,7 @@ function renderOverviewList(allWords, currentWord) {
           <span class="row-phonetic">${escapeHtml(w.phonetic)}</span>
         </div>
         <div class="row-meaning">${escapeHtml(w.meaning || '（暂无释义）')}</div>
+        ${w.note ? `<div class="row-note">笔记：${escapeHtml(w.note)}</div>` : ''}
       </div>
       <button type="button" class="row-speak-btn" aria-label="朗读 ${escapeHtml(w.word)}">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -689,6 +754,112 @@ function handleQuizSubmit(e) {
     `;
     els.quizSubmitBtn.textContent = '重新核对';
     els.quizInput.select();
+  }
+
+  els.quizNoteWrap.hidden = false;
+}
+
+/* ==========================================================================
+   Word Notes & SEEOS Inbox Delivery
+   ========================================================================== */
+
+async function saveCurrentWordNote(rawText) {
+  const list = getCurrentList();
+  const word = getCurrentWord();
+  if (!list || !word) return;
+
+  const trimmed = String(rawText || '').trim();
+  const now = Date.now();
+  word.note = trimmed;
+  word.noteUpdatedAt = now;
+  list.updatedAt = now;
+  if (list.isSample) {
+    delete list.isSample;
+  }
+
+  await persistAndScheduleSync();
+  renderAll();
+  showToast(trimmed ? '词笺笔记已保存' : '已清空该词笔记');
+}
+
+async function saveCurrentDailyNote(rawText) {
+  const list = getCurrentList();
+  if (!list) return;
+  const trimmed = String(rawText || '').trim();
+  if (trimmed === String(list.dailyNote || '').trim()) return;
+
+  const now = Date.now();
+  list.dailyNote = trimmed;
+  list.dailyNoteUpdatedAt = now;
+  list.updatedAt = now;
+  if (list.isSample) {
+    delete list.isSample;
+  }
+
+  await persistAndScheduleSync();
+}
+
+function renderSeeosOutboxIndicator() {
+  const queue = loadSeeosOutbox();
+  if (els.seeosQueueCount) {
+    els.seeosQueueCount.hidden = queue.length === 0;
+    els.seeosQueueCount.textContent = String(queue.length);
+  }
+  if (els.seeosOutboxBar) {
+    els.seeosOutboxBar.hidden = queue.length === 0;
+    els.seeosOutboxText.textContent = `本地有 ${queue.length} 条待补投记录`;
+  }
+}
+
+function refreshSeeosPreview() {
+  const list = getCurrentList();
+  const reflection = els.seeosDailyNoteInput.value.trim();
+  const report = formatSeeosInboxReport(list, { extraReflection: reflection });
+  els.seeosDateInput.value = report.event_date || getLocalDateString();
+  els.seeosTitleInput.value = report.title;
+  els.seeosBodyTextarea.value = report.raw_body;
+}
+
+function setSeeosCategoryUI(cat) {
+  state.seeosCategory = cat;
+  document.querySelectorAll('[data-seeos-cat]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.seeosCat === cat);
+  });
+}
+
+function openSeeosModal() {
+  const list = getCurrentList();
+  state.seeosConfig = loadSeeosConfig();
+  els.seeosUrlInput.value = state.seeosConfig.baseUrl || '';
+  els.seeosTokenInput.value = state.seeosConfig.token || '';
+  els.seeosTokenInput.type = 'password';
+  els.toggleSeeosTokenBtn.textContent = '显示';
+  els.seeosConfigDetails.open = !isSeeosConfigured(state.seeosConfig);
+
+  setSeeosCategoryUI(state.seeosConfig.defaultCategory || '体会');
+  els.seeosDailyNoteInput.value = list?.dailyNote || '';
+  refreshSeeosPreview();
+  renderSeeosOutboxIndicator();
+  openModal(els.seeosModal);
+}
+
+async function tryAutoFlushSeeosOutbox({ silent = true } = {}) {
+  const queue = loadSeeosOutbox();
+  if (!queue.length) {
+    renderSeeosOutboxIndicator();
+    return;
+  }
+  const cfg = loadSeeosConfig();
+  if (!isSeeosConfigured(cfg) || !navigator.onLine) {
+    renderSeeosOutboxIndicator();
+    return;
+  }
+  const res = await flushSeeosOutbox(cfg);
+  renderSeeosOutboxIndicator();
+  if (res.sent > 0) {
+    showToast(`已自动补投 ${res.sent} 条学习记录至 SEEOS Inbox`);
+  } else if (!silent && res.error) {
+    showToast(res.error);
   }
 }
 
@@ -1242,6 +1413,183 @@ function bindEvents() {
     showToast('已清除本地云同步配置');
   });
 
+  // Word note inline editors (card back face & quiz stage)
+  els.backNoteSection.addEventListener('click', (e) => e.stopPropagation());
+  els.backNoteDisplay.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const w = getCurrentWord();
+    if (!w) return;
+    els.backNoteInput.value = w.note || '';
+    els.backNoteDisplay.hidden = true;
+    els.backNoteEditor.hidden = false;
+    els.backNoteInput.focus();
+  });
+  els.backNoteCancelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    els.backNoteEditor.hidden = true;
+    els.backNoteDisplay.hidden = false;
+  });
+  els.backNoteSaveBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    await saveCurrentWordNote(els.backNoteInput.value);
+  });
+
+  els.quizNoteDisplay.addEventListener('click', () => {
+    const w = getCurrentWord();
+    if (!w) return;
+    els.quizNoteInput.value = w.note || '';
+    els.quizNoteDisplay.hidden = true;
+    els.quizNoteEditor.hidden = false;
+    els.quizNoteInput.focus();
+  });
+  els.quizNoteCancelBtn.addEventListener('click', () => {
+    els.quizNoteEditor.hidden = true;
+    els.quizNoteDisplay.hidden = false;
+  });
+  els.quizNoteSaveBtn.addEventListener('click', async () => {
+    await saveCurrentWordNote(els.quizNoteInput.value);
+  });
+
+  // SEEOS Inbox modal triggers & actions
+  els.openSeeosBtn.addEventListener('click', openSeeosModal);
+  els.settingsOpenSeeosBtn.addEventListener('click', () => {
+    closeModal(els.settingsModal);
+    openSeeosModal();
+  });
+
+  document.querySelectorAll('[data-seeos-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setSeeosCategoryUI(btn.dataset.seeosCat);
+    });
+  });
+
+  els.seeosDailyNoteInput.addEventListener('input', () => {
+    refreshSeeosPreview();
+  });
+  els.seeosDailyNoteInput.addEventListener('blur', () => {
+    saveCurrentDailyNote(els.seeosDailyNoteInput.value);
+  });
+  els.seeosResetPreviewBtn.addEventListener('click', () => {
+    refreshSeeosPreview();
+    showToast('已按当前学习进度与笔记重新汇总');
+  });
+
+  els.toggleSeeosTokenBtn.addEventListener('click', () => {
+    const isHidden = els.seeosTokenInput.type === 'password';
+    els.seeosTokenInput.type = isHidden ? 'text' : 'password';
+    els.toggleSeeosTokenBtn.textContent = isHidden ? '隐藏' : '显示';
+  });
+
+  els.saveSeeosConfigBtn.addEventListener('click', () => {
+    const baseUrl = normalizeSeeosBaseUrl(els.seeosUrlInput.value);
+    const token = els.seeosTokenInput.value.trim();
+    if (!baseUrl || !token) {
+      showToast('请完整填写 SEEOS 服务地址与 Token');
+      return;
+    }
+    state.seeosConfig = saveSeeosConfig({
+      baseUrl,
+      token,
+      defaultCategory: state.seeosCategory,
+    });
+    els.seeosUrlInput.value = baseUrl;
+    els.seeosConfigDetails.open = false;
+    showToast('SEEOS 连接配置已保存在本设备');
+  });
+
+  els.clearSeeosConfigBtn.addEventListener('click', () => {
+    clearSeeosConfig();
+    state.seeosConfig = loadSeeosConfig();
+    els.seeosUrlInput.value = '';
+    els.seeosTokenInput.value = '';
+    showToast('已清除本地 SEEOS 连接配置');
+  });
+
+  els.seeosCopyBtn.addEventListener('click', async () => {
+    await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
+    const text = els.seeosBodyTextarea.value.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已复制复盘素材，可直接粘贴给 Muse 或 Inbox');
+    } catch {
+      els.seeosBodyTextarea.select();
+      document.execCommand('copy');
+      showToast('已复制复盘素材');
+    }
+  });
+
+  els.seeosQueueBtn.addEventListener('click', async () => {
+    await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
+    const raw_body = els.seeosBodyTextarea.value.trim();
+    if (!raw_body) {
+      showToast('投递正文不能为空');
+      return;
+    }
+    enqueueSeeosPayload({
+      title: els.seeosTitleInput.value.trim(),
+      raw_body,
+      event_date: els.seeosDateInput.value || getLocalDateString(),
+      category: state.seeosCategory,
+    });
+    renderSeeosOutboxIndicator();
+    closeModal(els.seeosModal);
+    showToast('已暂存至待投递队列，连上 SEEOS 后自动补投');
+  });
+
+  els.seeosFlushOutboxBtn.addEventListener('click', async () => {
+    els.seeosFlushOutboxBtn.disabled = true;
+    els.seeosFlushOutboxBtn.textContent = '补投中...';
+    try {
+      await tryAutoFlushSeeosOutbox({ silent: false });
+    } finally {
+      els.seeosFlushOutboxBtn.disabled = false;
+      els.seeosFlushOutboxBtn.textContent = '立即补投';
+    }
+  });
+
+  els.seeosSendBtn.addEventListener('click', async () => {
+    await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
+
+    // If user typed connection details in the form without clicking save, save them automatically
+    const inputUrl = normalizeSeeosBaseUrl(els.seeosUrlInput.value);
+    const inputToken = els.seeosTokenInput.value.trim();
+    if (inputUrl && inputToken) {
+      state.seeosConfig = saveSeeosConfig({
+        baseUrl: inputUrl,
+        token: inputToken,
+        defaultCategory: state.seeosCategory,
+      });
+    }
+
+    if (!isSeeosConfigured(state.seeosConfig)) {
+      els.seeosConfigDetails.open = true;
+      showToast('请先填写 SEEOS 服务地址与 API Token');
+      els.seeosUrlInput.focus();
+      return;
+    }
+
+    const payload = {
+      title: els.seeosTitleInput.value.trim(),
+      raw_body: els.seeosBodyTextarea.value.trim(),
+      event_date: els.seeosDateInput.value || getLocalDateString(),
+      category: state.seeosCategory,
+    };
+
+    els.seeosSendBtn.disabled = true;
+    els.seeosSendBtn.textContent = '投递中...';
+    try {
+      await postToSeeosInbox(state.seeosConfig, payload);
+      closeModal(els.seeosModal);
+      showToast('已成功投递至 SEEOS Inbox，等待晚间复盘整理');
+    } catch (err) {
+      showToast(err?.message || '投递失败，可点「暂存队列」或「复制文本」');
+    } finally {
+      els.seeosSendBtn.disabled = false;
+      els.seeosSendBtn.textContent = '投递至 Inbox';
+    }
+  });
+
   // Local JSON backup export/import
   els.exportJsonBtn.addEventListener('click', async () => {
     try {
@@ -1357,11 +1705,23 @@ async function init() {
 
   syncManager.attachLifecycleListeners();
   syncManager.refreshIdleStatus();
+  renderSeeosOutboxIndicator();
 
   // Auto-pull from GitHub Gist on startup if configured
   if (syncManager.isConfigured() && navigator.onLine) {
     syncManager.syncNow({ reason: 'startup', forcePushIfPending: true }).catch(() => {});
   }
+
+  // Auto-flush any queued SEEOS Inbox items on startup / online / visibility return
+  tryAutoFlushSeeosOutbox({ silent: true }).catch(() => {});
+  window.addEventListener('online', () => {
+    tryAutoFlushSeeosOutbox({ silent: true }).catch(() => {});
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      tryAutoFlushSeeosOutbox({ silent: true }).catch(() => {});
+    }
+  });
 }
 
 init();

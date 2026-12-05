@@ -235,3 +235,78 @@ test('drops untouched local isSample list when real remote data exists', () => {
   assert.equal(merged.lists['2026-12-04'], undefined);
   assert.ok(merged.lists['2026-12-05']);
 });
+
+
+test('merges per-word notes and daily notes independently from mastery status by timestamp', () => {
+  const iphone = {
+    schemaVersion: 2,
+    lastModified: 3000,
+    lists: {
+      '2026-12-05': {
+        date: '2026-12-05',
+        dailyNote: '手机端先导词',
+        dailyNoteUpdatedAt: 1500,
+        createdAt: 1000,
+        updatedAt: 3000,
+        deletedAt: null,
+        words: [
+          {
+            id: '2026-12-05::achieve',
+            word: 'achieve',
+            phonetic: '/əˈtʃiːv/',
+            meaning: 'v. 达到，实现',
+            status: 'mastered',
+            statusUpdatedAt: 3000,
+            note: '',
+            noteUpdatedAt: 0,
+            createdAt: 1000,
+            contentUpdatedAt: 1000,
+          },
+        ],
+      },
+    },
+  };
+
+  const ipad = {
+    schemaVersion: 2,
+    lastModified: 4000,
+    lists: {
+      '2026-12-05': {
+        date: '2026-12-05',
+        dailyNote: 'iPad 上补完辨析笔记，准备丢进 SEEOS Inbox',
+        dailyNoteUpdatedAt: 4000,
+        createdAt: 1000,
+        updatedAt: 4000,
+        deletedAt: null,
+        words: [
+          {
+            id: '2026-12-05::achieve',
+            word: 'achieve',
+            phonetic: '/əˈtʃiːv/',
+            meaning: 'v. 达到，实现',
+            status: 'review',
+            statusUpdatedAt: 2000,
+            note: '用鳄鱼与沼泽区分 achieve 与 accomplish',
+            noteUpdatedAt: 3500,
+            createdAt: 1000,
+            contentUpdatedAt: 1000,
+          },
+        ],
+      },
+    },
+  };
+
+  const { merged } = mergeVocabData(iphone, ipad);
+  const list = merged.lists['2026-12-05'];
+  const word = list.words[0];
+
+  // Status keeps iPhone's newer mastered (3000 > 2000)
+  assert.equal(word.status, 'mastered');
+  assert.equal(word.statusUpdatedAt, 3000);
+  // Word note keeps iPad's newer note (3500 > 0)
+  assert.equal(word.note, '用鳄鱼与沼泽区分 achieve 与 accomplish');
+  assert.equal(word.noteUpdatedAt, 3500);
+  // Daily note keeps iPad's newer reflection (4000 > 1500)
+  assert.equal(list.dailyNote, 'iPad 上补完辨析笔记，准备丢进 SEEOS Inbox');
+  assert.equal(list.dailyNoteUpdatedAt, 4000);
+});

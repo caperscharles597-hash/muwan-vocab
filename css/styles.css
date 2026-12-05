@@ -1718,3 +1718,125 @@ kbd {
     transform: translateY(0);
   }
 }
+
+
+/* ==========================================================================
+   Word Notes & SEEOS Inbox Delivery
+   ========================================================================== */
+
+.note-section {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.quiz-note-section {
+  margin-top: 0.25rem;
+}
+
+.note-display-btn {
+  width: 100%;
+  text-align: left;
+  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-canvas);
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+
+.note-display-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.note-display-btn.has-note {
+  background: var(--accent-cove-soft);
+  color: var(--ink-primary);
+}
+
+.note-display-text {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.note-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.note-textarea {
+  min-height: 68px;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+.note-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.overview-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+}
+
+.queue-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-note {
+  font-size: 0.76rem;
+  color: var(--accent-cove);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 0.12rem;
+}
+
+.settings-stack-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.seeos-outbox-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  font-size: 0.84rem;
+}
+
+.seeos-config-fields {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.seeos-config-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}

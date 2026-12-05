@@ -185,6 +185,24 @@
                     <p class="example-en" id="back-example-en"></p>
                     <p class="example-zh" id="back-example-zh"></p>
                   </div>
+
+                  <div class="note-section" id="back-note-section">
+                    <button type="button" class="note-display-btn" id="back-note-display">
+                      <span class="note-display-text" id="back-note-text">+ 添加词笺笔记（辨析、联想或造句）</span>
+                    </button>
+                    <div class="note-editor" id="back-note-editor" hidden>
+                      <textarea
+                        id="back-note-input"
+                        class="textarea-control note-textarea"
+                        rows="2"
+                        placeholder="记下易混词辨析、画面联想或个人造句..."
+                      ></textarea>
+                      <div class="note-editor-actions">
+                        <button type="button" class="btn btn-subtle btn-sm" id="back-note-cancel-btn">取消</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="back-note-save-btn">保存笔记</button>
+                      </div>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="card-hint">轻触返回正面，左右滑动切换单词</div>
@@ -236,6 +254,24 @@
             </form>
 
             <div class="quiz-feedback" id="quiz-feedback" hidden></div>
+
+            <div class="note-section quiz-note-section" id="quiz-note-wrap" hidden>
+              <button type="button" class="note-display-btn" id="quiz-note-display">
+                <span class="note-display-text" id="quiz-note-text">+ 随手记一句拼写卡点或联想笔记</span>
+              </button>
+              <div class="note-editor" id="quiz-note-editor" hidden>
+                <textarea
+                  id="quiz-note-input"
+                  class="textarea-control note-textarea"
+                  rows="2"
+                  placeholder="例如：容易把 ie 拼反，或记一句辨析..."
+                ></textarea>
+                <div class="note-editor-actions">
+                  <button type="button" class="btn btn-subtle btn-sm" id="quiz-note-cancel-btn">取消</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="quiz-note-save-btn">保存笔记</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -295,7 +331,13 @@
             <h2 class="overview-title">词表总览</h2>
             <p class="overview-sub" id="overview-progress-text">已掌握 0 / 0</p>
           </div>
-          <button type="button" class="btn btn-subtle btn-sm" id="overview-history-btn">历史词单</button>
+          <div class="overview-actions">
+            <button type="button" class="btn btn-subtle btn-sm" id="open-seeos-btn">
+              <span>投递 SEEOS</span>
+              <span class="queue-badge" id="seeos-queue-count" hidden>0</span>
+            </button>
+            <button type="button" class="btn btn-subtle btn-sm" id="overview-history-btn">历史词单</button>
+          </div>
         </div>
 
         <div class="progress-track" aria-hidden="true">
@@ -477,13 +519,103 @@
         </div>
 
         <div class="settings-section">
-          <div class="field-label">跨设备云同步</div>
-          <button type="button" class="btn btn-subtle btn-full" id="settings-open-sync-btn">打开 GitHub Gist 云同步设置</button>
+          <div class="field-label">跨设备云同步与复盘投递</div>
+          <div class="settings-stack-actions">
+            <button type="button" class="btn btn-subtle btn-full" id="settings-open-sync-btn">打开 GitHub Gist 云同步设置</button>
+            <button type="button" class="btn btn-subtle btn-full" id="settings-open-seeos-btn">打开 SEEOS Inbox 投递与连接设置</button>
+          </div>
         </div>
       </div>
 
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal="settings-modal">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 5: SEEOS Inbox Delivery -->
+  <div class="modal-backdrop" id="seeos-modal" hidden role="dialog" aria-modal="true" aria-labelledby="seeos-modal-title">
+    <div class="modal-sheet modal-sheet-lg">
+      <div class="modal-header">
+        <h2 id="seeos-modal-title">投递至 SEEOS Inbox</h2>
+        <button type="button" class="icon-btn" data-close-modal="seeos-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <div class="seeos-outbox-bar" id="seeos-outbox-bar" hidden>
+          <span id="seeos-outbox-text">本地有 0 条待补投记录</span>
+          <button type="button" class="btn btn-subtle btn-sm" id="seeos-flush-outbox-btn">立即补投</button>
+        </div>
+
+        <div class="field-row-inline">
+          <label class="field-label" for="seeos-date-input">归属日期</label>
+          <input type="date" id="seeos-date-input" class="input-control input-date">
+          <div class="segmented" id="seeos-category-segmented" role="group" aria-label="Inbox 分类">
+            <button type="button" class="segmented-btn active" data-seeos-cat="体会">体会</button>
+            <button type="button" class="segmented-btn" data-seeos-cat="日记">日记</button>
+            <button type="button" class="segmented-btn" data-seeos-cat="想法">想法</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="seeos-title-input">条目标题</label>
+          <input type="text" id="seeos-title-input" class="input-control" maxlength="120" placeholder="暮湾词笺学习记录">
+        </div>
+
+        <div class="form-group">
+          <label class="field-label" for="seeos-daily-note-input">今日学词手记（自动保存并同步）</label>
+          <textarea
+            id="seeos-daily-note-input"
+            class="textarea-control note-textarea"
+            rows="2"
+            placeholder="写一句今天背词的状态、卡点或灵感，将一并汇入下方复盘素材..."
+          ></textarea>
+        </div>
+
+        <div class="form-group">
+          <div class="label-row">
+            <label class="field-label" for="seeos-body-textarea">投递正文预览（汇总学习情况与全部词笺笔记）</label>
+            <button type="button" class="link-btn" id="seeos-reset-preview-btn">重新汇总</button>
+          </div>
+          <textarea
+            id="seeos-body-textarea"
+            class="textarea-control"
+            rows="7"
+          ></textarea>
+        </div>
+
+        <details class="setup-guide" id="seeos-config-details">
+          <summary>SEEOS 接口连接设置（仅存于本设备本地）</summary>
+          <div class="seeos-config-fields">
+            <div class="form-group">
+              <label class="field-label" for="seeos-url-input">SEEOS 服务地址（Tailscale HTTPS 或本机）</label>
+              <input type="url" id="seeos-url-input" class="input-control" placeholder="例如 https://你的机器名.ts.net 或 http://127.0.0.1:8800" autocomplete="off">
+            </div>
+            <div class="form-group">
+              <label class="field-label" for="seeos-token-input">SEEOS API Token</label>
+              <div class="input-with-action">
+                <input type="password" id="seeos-token-input" class="input-control" placeholder="输入 SEEOS Bearer Token" autocomplete="off">
+                <button type="button" class="btn btn-subtle btn-sm" id="toggle-seeos-token-btn">显示</button>
+              </div>
+            </div>
+            <div class="seeos-config-actions">
+              <button type="button" class="btn btn-ghost-danger btn-sm" id="clear-seeos-config-btn">清除配置</button>
+              <button type="button" class="btn btn-subtle btn-sm" id="save-seeos-config-btn">保存连接设置</button>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <div class="modal-footer modal-footer-between">
+        <button type="button" class="btn btn-subtle" id="seeos-copy-btn">复制文本</button>
+        <div class="footer-right-group">
+          <button type="button" class="btn btn-subtle" id="seeos-queue-btn" title="电脑关机或离线时先暂存本地，联网后自动补投">暂存队列</button>
+          <button type="button" class="btn btn-primary" id="seeos-send-btn">投递至 Inbox</button>
+        </div>
       </div>
     </div>
   </div>
