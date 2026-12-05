@@ -1,0 +1,22 @@
+{
+  "name": "muwan-vocab",
+  "version": "1.0.0",
+  "description": "暮湾词笺 — 适配 iPhone 与 iPad 的离线英语单词学习 PWA，支持每日 Markdown 一键导入与 GitHub Gist 跨设备自动同步",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "icons": "python3 scripts/generate-icons.py",
+    "preview": "python3 -m http.server 4173 --directory dist"
+  },
+  "keywords": [
+    "pwa",
+    "vocabulary",
+    "flashcards",
+    "ios",
+    "ipad",
+    "github-gist",
+    "github-pages"
+  ],
+  "license": "MIT"
+}
