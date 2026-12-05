@@ -589,11 +589,12 @@
         </div>
 
         <details class="setup-guide" id="seeos-config-details">
-          <summary>SEEOS 接口连接设置（仅存于本设备本地）</summary>
+          <summary>高级：本机直连 SEEOS 接口（已配 GitHub Gist 无需填写）</summary>
           <div class="seeos-config-fields">
+            <p class="settings-desc">已配置 GitHub Gist 云同步时，点「投递至 Inbox」会自动通过 Gist 邮筒直达你电脑上的 SEEOS Inbox，无需填写下方地址与 Token，也不需要 Tailscale。</p>
             <div class="form-group">
-              <label class="field-label" for="seeos-url-input">SEEOS 服务地址（Tailscale HTTPS 或本机）</label>
-              <input type="url" id="seeos-url-input" class="input-control" placeholder="例如 https://你的机器名.ts.net 或 http://127.0.0.1:8800" autocomplete="off">
+              <label class="field-label" for="seeos-url-input">SEEOS 服务地址（仅本机直连时选填）</label>
+              <input type="url" id="seeos-url-input" class="input-control" placeholder="例如 http://127.0.0.1:8800" autocomplete="off">
             </div>
             <div class="form-group">
               <label class="field-label" for="seeos-token-input">SEEOS API Token</label>

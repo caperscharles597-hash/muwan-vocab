@@ -57,11 +57,27 @@ export function buildSyncPayload(data) {
     };
   }
 
+  const inboxOutbox = Array.isArray(data?.inboxOutbox)
+    ? data.inboxOutbox
+        .filter((it) => it && it.id && String(it.raw_body || '').trim())
+        .map((it) => ({
+          id: String(it.id),
+          title: String(it.title || '').trim().slice(0, 120),
+          raw_body: String(it.raw_body || '').trim().slice(0, 20000),
+          event_date: String(it.event_date || '').trim(),
+          category: ['体会', '日记', '想法'].includes(it.category) ? it.category : '体会',
+          createdAt: Number(it.createdAt) || 0,
+          deliveredAt: it.deliveredAt ? Number(it.deliveredAt) : null,
+          seeosItemId: it.seeosItemId ? String(it.seeosItemId) : null,
+        }))
+    : [];
+
   return {
     schemaVersion: 2,
     app: 'muwan-vocab',
     lastModified: Number(data?.lastModified) || Date.now(),
     lists,
+    inboxOutbox,
   };
 }
 
@@ -248,20 +264,64 @@ export function mergeVocabData(localData, remoteData) {
     };
   }
 
+  // Merge inboxOutbox entries by id (deliveredAt is monotonic: once delivered on PC, stays delivered)
+  const outboxMap = new Map();
+  const ingestOutbox = (arr) => {
+    if (!Array.isArray(arr)) return;
+    for (const item of arr) {
+      if (!item || !item.id || !String(item.raw_body || '').trim()) continue;
+      const existing = outboxMap.get(item.id);
+      if (!existing) {
+        outboxMap.set(item.id, {
+          id: String(item.id),
+          title: String(item.title || '').trim().slice(0, 120),
+          raw_body: String(item.raw_body || '').trim().slice(0, 20000),
+          event_date: String(item.event_date || '').trim(),
+          category: ['体会', '日记', '想法'].includes(item.category) ? item.category : '体会',
+          createdAt: Number(item.createdAt) || 0,
+          deliveredAt: item.deliveredAt ? Number(item.deliveredAt) : null,
+          seeosItemId: item.seeosItemId ? String(item.seeosItemId) : null,
+        });
+      } else {
+        const mergedDel = Math.max(Number(existing.deliveredAt) || 0, Number(item.deliveredAt) || 0);
+        existing.deliveredAt = mergedDel > 0 ? mergedDel : null;
+        existing.seeosItemId = existing.seeosItemId || (item.seeosItemId ? String(item.seeosItemId) : null);
+      }
+    }
+  };
+  ingestOutbox(localData?.inboxOutbox);
+  ingestOutbox(remoteData?.inboxOutbox);
+
+  const allOutbox = Array.from(outboxMap.values());
+  const pendingOutbox = allOutbox
+    .filter((it) => !it.deliveredAt)
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const deliveredOutbox = allOutbox
+    .filter((it) => Boolean(it.deliveredAt))
+    .sort((a, b) => (b.deliveredAt || 0) - (a.deliveredAt || 0))
+    .slice(0, 25);
+  const mergedOutbox = [...pendingOutbox, ...deliveredOutbox];
+
   const merged = {
     schemaVersion: 2,
     app: 'muwan-vocab',
     lastModified: Math.max(
       Number(localData?.lastModified) || 0,
       Number(remoteData?.lastModified) || 0,
-      ...Object.values(mergedLists).map((l) => Number(l.updatedAt) || 0)
+      ...Object.values(mergedLists).map((l) => Number(l.updatedAt) || 0),
+      ...mergedOutbox.map((it) => Math.max(Number(it.createdAt) || 0, Number(it.deliveredAt) || 0))
     ),
     lists: mergedLists,
+    inboxOutbox: mergedOutbox,
   };
 
-  const localPayloadStr = JSON.stringify(buildSyncPayload(localData).lists);
-  const remotePayloadStr = JSON.stringify(buildSyncPayload(remoteData).lists);
-  const mergedPayloadStr = JSON.stringify(buildSyncPayload(merged).lists);
+  const localBuilt = buildSyncPayload(localData);
+  const remoteBuilt = buildSyncPayload(remoteData);
+  const mergedBuilt = buildSyncPayload(merged);
+
+  const localPayloadStr = JSON.stringify({ lists: localBuilt.lists, inboxOutbox: localBuilt.inboxOutbox });
+  const remotePayloadStr = JSON.stringify({ lists: remoteBuilt.lists, inboxOutbox: remoteBuilt.inboxOutbox });
+  const mergedPayloadStr = JSON.stringify({ lists: mergedBuilt.lists, inboxOutbox: mergedBuilt.inboxOutbox });
 
   const localChanged =
     mergedPayloadStr !== localPayloadStr ||

@@ -121,6 +121,7 @@ export async function saveVocabStore(data) {
     app: 'muwan-vocab',
     lastModified: Number(data?.lastModified) || Date.now(),
     lists: data?.lists || {},
+    inboxOutbox: Array.isArray(data?.inboxOutbox) ? data.inboxOutbox : [],
   };
 
   try {

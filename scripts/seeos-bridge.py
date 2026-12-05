@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""
+Local background bridge: Private GitHub Gist (muwan_vocab_data.json) -> local SEEOS Inbox.
+- Zero third-party dependencies (Python 3 stdlib only).
+- Zero Tailscale, zero Muse relay: polls the user's private Gist for undelivered
+  `inboxOutbox` entries and posts them straight into http://127.0.0.1:8800/api/v1/review-inbox.
+- Strictly never prints or logs any API tokens.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+CONFIG_DIR = Path.home() / ".config" / "muwan-vocab"
+BRIDGE_ENV_PATH = CONFIG_DIR / "bridge.env"
+DELIVERED_LEDGER_PATH = CONFIG_DIR / "delivered_ids.json"
+SEEOS_ENV_PATH = Path.home() / ".local" / "share" / "seeos-web" / ".env"
+
+DEFAULT_GIST_FILENAME = "muwan_vocab_data.json"
+DEFAULT_SEEOS_BASE_URL = "http://127.0.0.1:8800"
+ALLOWED_CATEGORIES = {"体会", "日记", "想法"}
+
+
+def parse_env_file(path: Path) -> dict[str, str]:
+    result: dict[str, str] = {}
+    if not path.exists():
+        return result
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        k = k.strip()
+        v = v.strip()
+        if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+            v = v[1:-1]
+        if k:
+            result[k] = v
+    return result
+
+
+def load_ledger() -> dict[str, dict]:
+    if not DELIVERED_LEDGER_PATH.exists():
+        return {}
+    try:
+        data = json.loads(DELIVERED_LEDGER_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_ledger(ledger: dict[str, dict]) -> None:
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = DELIVERED_LEDGER_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(ledger, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(DELIVERED_LEDGER_PATH)
+
+
+def http_json(url: str, *, method: str = "GET", headers: dict[str, str], body: dict | None = None, timeout: int = 20) -> dict:
+    data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read().decode("utf-8")
+        return json.loads(raw) if raw.strip() else {}
+
+
+def fetch_gist_payload(token: str, gist_id: str, filename: str) -> dict | None:
+    url = f"https://api.github.com/gists/{gist_id}?_t={int(time.time() * 1000)}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "User-Agent": "muwan-vocab-seeos-bridge/1.0",
+    }
+    gist = http_json(url, headers=headers)
+    file_obj = (gist.get("files") or {}).get(filename)
+    if not file_obj:
+        return None
+    content = file_obj.get("content") or ""
+    if file_obj.get("truncated") and file_obj.get("raw_url"):
+        raw_req = urllib.request.Request(
+            f"{file_obj['raw_url']}?_t={int(time.time() * 1000)}",
+            headers={"User-Agent": "muwan-vocab-seeos-bridge/1.0"},
+        )
+        with urllib.request.urlopen(raw_req, timeout=20) as resp:
+            content = resp.read().decode("utf-8")
+    if not content.strip():
+        return None
+    parsed = json.loads(content)
+    return parsed if isinstance(parsed, dict) else None
+
+
+def patch_gist_payload(token: str, gist_id: str, filename: str, payload: dict) -> None:
+    url = f"https://api.github.com/gists/{gist_id}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+        "User-Agent": "muwan-vocab-seeos-bridge/1.0",
+    }
+    http_json(
+        url,
+        method="PATCH",
+        headers=headers,
+        body={
+            "files": {
+                filename: {
+                    "content": json.dumps(payload, ensure_ascii=False, indent=2),
+                }
+            }
+        },
+    )
+
+
+def post_to_local_seeos(base_url: str, seeos_token: str, item: dict) -> dict:
+    category = item.get("category")
+    if category not in ALLOWED_CATEGORIES:
+        category = "体会"
+    body = {
+        "title": str(item.get("title") or "").strip()[:120],
+        "raw_body": str(item.get("raw_body") or "").strip()[:20000],
+        "event_date": str(item.get("event_date") or "").strip(),
+        "category": category,
+        "source": "暮湾词笺",
+        "status": "pending",
+    }
+    headers = {
+        "Authorization": f"Bearer {seeos_token}",
+        "Content-Type": "application/json",
+    }
+    return http_json(f"{base_url.rstrip('/')}/api/v1/review-inbox", method="POST", headers=headers, body=body)
+
+
+def run_once() -> int:
+    bridge_env = parse_env_file(BRIDGE_ENV_PATH)
+    gh_token = os.environ.get("MUWAN_GITHUB_TOKEN") or bridge_env.get("MUWAN_GITHUB_TOKEN", "")
+    gist_id = os.environ.get("MUWAN_GIST_ID") or bridge_env.get("MUWAN_GIST_ID", "")
+    filename = os.environ.get("MUWAN_GIST_FILENAME") or bridge_env.get("MUWAN_GIST_FILENAME") or DEFAULT_GIST_FILENAME
+    seeos_base = os.environ.get("SEEOS_BASE_URL") or bridge_env.get("SEEOS_BASE_URL") or DEFAULT_SEEOS_BASE_URL
+
+    if not gh_token or not gist_id:
+        print("Bridge not configured: missing MUWAN_GITHUB_TOKEN or MUWAN_GIST_ID in ~/.config/muwan-vocab/bridge.env", file=sys.stderr)
+        return 1
+
+    seeos_env = parse_env_file(SEEOS_ENV_PATH)
+    seeos_token = os.environ.get("SEEOS_API_TOKEN") or seeos_env.get("SEEOS_API_TOKEN", "")
+    if not seeos_token:
+        print("SEEOS_API_TOKEN not found in /home/kk/.local/share/seeos-web/.env", file=sys.stderr)
+        return 1
+
+    payload = fetch_gist_payload(gh_token, gist_id, filename)
+    if not payload:
+        return 0
+
+    outbox = payload.get("inboxOutbox")
+    if not isinstance(outbox, list) or not outbox:
+        return 0
+
+    pending = [it for it in outbox if isinstance(it, dict) and it.get("id") and not it.get("deliveredAt") and str(it.get("raw_body") or "").strip()]
+    if not pending:
+        return 0
+
+    ledger = load_ledger()
+    newly_delivered: dict[str, dict] = {}
+
+    for item in pending:
+        item_id = str(item["id"])
+        if item_id in ledger:
+            newly_delivered[item_id] = ledger[item_id]
+            continue
+
+        try:
+            resp = post_to_local_seeos(seeos_base, seeos_token, item)
+        except urllib.error.HTTPError as exc:
+            print(f"SEEOS Inbox POST failed for {item_id}: HTTP {exc.code}", file=sys.stderr)
+            continue
+        except Exception as exc:
+            print(f"SEEOS Inbox unreachable for {item_id}: {exc.__class__.__name__}", file=sys.stderr)
+            return 0  # Local SEEOS may still be booting; retry on next timer tick
+
+        record = {
+            "deliveredAt": int(time.time() * 1000),
+            "seeosItemId": resp.get("id"),
+        }
+        ledger[item_id] = record
+        save_ledger(ledger)
+        newly_delivered[item_id] = record
+        print(f"Delivered {item_id} -> SEEOS Inbox ({record['seeosItemId']})")
+
+    if not newly_delivered:
+        return 0
+
+    # Re-fetch latest Gist before PATCH so concurrent word list changes on iPhone/iPad are preserved
+    latest = fetch_gist_payload(gh_token, gist_id, filename) or payload
+    latest_outbox = latest.get("inboxOutbox")
+    if isinstance(latest_outbox, list):
+        max_ts = int(latest.get("lastModified") or 0)
+        for entry in latest_outbox:
+            eid = str(entry.get("id") or "")
+            if eid in newly_delivered:
+                rec = newly_delivered[eid]
+                entry["deliveredAt"] = rec["deliveredAt"]
+                if rec.get("seeosItemId"):
+                    entry["seeosItemId"] = rec["seeosItemId"]
+                max_ts = max(max_ts, int(rec["deliveredAt"]))
+        latest["lastModified"] = max_ts
+        patch_gist_payload(gh_token, gist_id, filename, latest)
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(run_once())

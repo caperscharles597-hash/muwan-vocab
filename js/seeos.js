@@ -148,6 +148,20 @@ export function clearSeeosConfig() {
   }
 }
 
+export function createInboxOutboxEntry(payload) {
+  const now = Date.now();
+  return {
+    id: `inbox_${now}_${Math.random().toString(36).slice(2, 7)}`,
+    title: String(payload?.title || '').trim().slice(0, 120),
+    raw_body: String(payload?.raw_body || '').trim().slice(0, 20000),
+    event_date: String(payload?.event_date || '').trim(),
+    category: SEEOS_CATEGORIES.includes(payload?.category) ? payload.category : '体会',
+    createdAt: now,
+    deliveredAt: null,
+    seeosItemId: null,
+  };
+}
+
 export function isSeeosConfigured(cfg = loadSeeosConfig()) {
   return Boolean(cfg && cfg.baseUrl && cfg.token);
 }

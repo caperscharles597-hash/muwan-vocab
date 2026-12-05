@@ -16,6 +16,7 @@ import {
 import { DEFAULT_GIST_FILENAME, extractGistId, SyncManager } from './sync.js';
 import {
   clearSeeosConfig,
+  createInboxOutboxEntry,
   enqueueSeeosPayload,
   flushSeeosOutbox,
   formatSeeosInboxReport,
@@ -461,6 +462,7 @@ function renderAll() {
   }
 
   renderOverviewList(allWords, word);
+  renderSeeosOutboxIndicator();
 }
 
 function renderFlashcard(word, idx, total) {
@@ -800,14 +802,40 @@ async function saveCurrentDailyNote(rawText) {
 }
 
 function renderSeeosOutboxIndicator() {
-  const queue = loadSeeosOutbox();
+  const localQueue = loadSeeosOutbox();
+  const gistPending = (state.store?.inboxOutbox || []).filter((it) => !it.deliveredAt);
+  const gistDelivered = (state.store?.inboxOutbox || []).filter((it) => Boolean(it.deliveredAt));
+  const totalPending = localQueue.length + gistPending.length;
+
   if (els.seeosQueueCount) {
-    els.seeosQueueCount.hidden = queue.length === 0;
-    els.seeosQueueCount.textContent = String(queue.length);
+    els.seeosQueueCount.hidden = totalPending === 0;
+    els.seeosQueueCount.textContent = String(totalPending);
   }
   if (els.seeosOutboxBar) {
-    els.seeosOutboxBar.hidden = queue.length === 0;
-    els.seeosOutboxText.textContent = `本地有 ${queue.length} 条待补投记录`;
+    if (localQueue.length > 0) {
+      els.seeosOutboxBar.hidden = false;
+      els.seeosOutboxText.textContent = `本地有 ${localQueue.length} 条待直连补投记录`;
+      els.seeosFlushOutboxBtn.hidden = false;
+    } else if (gistPending.length > 0) {
+      els.seeosOutboxBar.hidden = false;
+      els.seeosOutboxText.textContent = `已入 Gist 邮筒（${gistPending.length} 条），等待电脑端自动写入 SEEOS Inbox`;
+      els.seeosFlushOutboxBtn.hidden = true;
+    } else if (gistDelivered.length > 0) {
+      const latest = gistDelivered.reduce((a, b) =>
+        (b.deliveredAt || 0) > (a.deliveredAt || 0) ? b : a
+      );
+      const t = new Date(latest.deliveredAt).toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      els.seeosOutboxBar.hidden = false;
+      els.seeosOutboxText.textContent = `最近已自动送达 SEEOS Inbox（${t}）`;
+      els.seeosFlushOutboxBtn.hidden = true;
+    } else {
+      els.seeosOutboxBar.hidden = true;
+    }
   }
 }
 
@@ -834,7 +862,8 @@ function openSeeosModal() {
   els.seeosTokenInput.value = state.seeosConfig.token || '';
   els.seeosTokenInput.type = 'password';
   els.toggleSeeosTokenBtn.textContent = '显示';
-  els.seeosConfigDetails.open = !isSeeosConfigured(state.seeosConfig);
+  // Keep direct-API settings collapsed whenever Gist Bridge or direct config is already ready
+  els.seeosConfigDetails.open = !syncManager.isConfigured() && !isSeeosConfigured(state.seeosConfig);
 
   setSeeosCategoryUI(state.seeosConfig.defaultCategory || '体会');
   els.seeosDailyNoteInput.value = list?.dailyNote || '';
@@ -1551,7 +1580,19 @@ function bindEvents() {
   els.seeosSendBtn.addEventListener('click', async () => {
     await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
 
-    // If user typed connection details in the form without clicking save, save them automatically
+    const payload = {
+      title: els.seeosTitleInput.value.trim(),
+      raw_body: els.seeosBodyTextarea.value.trim(),
+      event_date: els.seeosDateInput.value || getLocalDateString(),
+      category: state.seeosCategory,
+    };
+
+    if (!payload.raw_body) {
+      showToast('投递正文不能为空');
+      return;
+    }
+
+    // If user explicitly entered direct SEEOS URL + Token, save them
     const inputUrl = normalizeSeeosBaseUrl(els.seeosUrlInput.value);
     const inputToken = els.seeosTokenInput.value.trim();
     if (inputUrl && inputToken) {
@@ -1562,32 +1603,67 @@ function bindEvents() {
       });
     }
 
-    if (!isSeeosConfigured(state.seeosConfig)) {
-      els.seeosConfigDetails.open = true;
-      showToast('请先填写 SEEOS 服务地址与 API Token');
-      els.seeosUrlInput.focus();
+    // Mode 1: Direct local SEEOS API (if explicitly configured)
+    if (isSeeosConfigured(state.seeosConfig)) {
+      els.seeosSendBtn.disabled = true;
+      els.seeosSendBtn.textContent = '直连投递中...';
+      try {
+        await postToSeeosInbox(state.seeosConfig, payload);
+        closeModal(els.seeosModal);
+        showToast('已直连投递至 SEEOS Inbox，等待晚间复盘整理');
+        return;
+      } catch (err) {
+        // Fall through to Gist Bridge if Gist sync is configured!
+        if (!syncManager.isConfigured()) {
+          showToast(err?.message || '直连失败，可点「暂存队列」或「复制文本」');
+          return;
+        }
+      } finally {
+        els.seeosSendBtn.disabled = false;
+        els.seeosSendBtn.textContent = '投递至 Inbox';
+      }
+    }
+
+    // Mode 2 (Default on iPhone & iPad): Zero-config GitHub Gist Bridge -> Linux SEEOS Inbox
+    if (syncManager.isConfigured()) {
+      els.seeosSendBtn.disabled = true;
+      els.seeosSendBtn.textContent = '投递中...';
+      try {
+        if (!Array.isArray(state.store.inboxOutbox)) {
+          state.store.inboxOutbox = [];
+        }
+        state.store.inboxOutbox.push(createInboxOutboxEntry(payload));
+        state.store.lastModified = Date.now();
+        await saveVocabStore(state.store);
+        renderSeeosOutboxIndicator();
+
+        if (navigator.onLine) {
+          const res = await syncManager.syncNow({
+            reason: 'seeos-outbox',
+            forcePushIfPending: true,
+          });
+          closeModal(els.seeosModal);
+          if (res.ok) {
+            showToast('已投递！电脑端将自动写入 SEEOS Inbox');
+          } else {
+            showToast('已记入本地队列，网络恢复后自动同步并写入 SEEOS');
+          }
+        } else {
+          syncManager.schedulePush();
+          closeModal(els.seeosModal);
+          showToast('当前离线，联网后将自动同步并写入 SEEOS Inbox');
+        }
+      } finally {
+        els.seeosSendBtn.disabled = false;
+        els.seeosSendBtn.textContent = '投递至 Inbox';
+      }
       return;
     }
 
-    const payload = {
-      title: els.seeosTitleInput.value.trim(),
-      raw_body: els.seeosBodyTextarea.value.trim(),
-      event_date: els.seeosDateInput.value || getLocalDateString(),
-      category: state.seeosCategory,
-    };
-
-    els.seeosSendBtn.disabled = true;
-    els.seeosSendBtn.textContent = '投递中...';
-    try {
-      await postToSeeosInbox(state.seeosConfig, payload);
-      closeModal(els.seeosModal);
-      showToast('已成功投递至 SEEOS Inbox，等待晚间复盘整理');
-    } catch (err) {
-      showToast(err?.message || '投递失败，可点「暂存队列」或「复制文本」');
-    } finally {
-      els.seeosSendBtn.disabled = false;
-      els.seeosSendBtn.textContent = '投递至 Inbox';
-    }
+    // Neither Gist nor Direct SEEOS configured yet
+    showToast('请先配置 GitHub Gist 云同步（即可一键自动投递至电脑 SEEOS Inbox）');
+    closeModal(els.seeosModal);
+    openSyncModal();
   });
 
   // Local JSON backup export/import

@@ -310,3 +310,63 @@ test('merges per-word notes and daily notes independently from mastery status by
   assert.equal(list.dailyNote, 'iPad 上补完辨析笔记，准备丢进 SEEOS Inbox');
   assert.equal(list.dailyNoteUpdatedAt, 4000);
 });
+
+
+test('merges inboxOutbox monotonically so deliveredAt from PC bridge never reverts to null', () => {
+  const ipadLocal = {
+    schemaVersion: 2,
+    lastModified: 2000,
+    lists: {},
+    inboxOutbox: [
+      {
+        id: 'inbox_1',
+        title: '暮湾词笺 · 2026-12-05 英语学习',
+        raw_body: '进度与笔记正文',
+        event_date: '2026-12-05',
+        category: '体会',
+        createdAt: 2000,
+        deliveredAt: null,
+        seeosItemId: null,
+      },
+      {
+        id: 'inbox_2',
+        title: '暮湾词笺 · 2026-12-06 英语学习',
+        raw_body: '新的一条待投递',
+        event_date: '2026-12-06',
+        category: '日记',
+        createdAt: 5000,
+        deliveredAt: null,
+        seeosItemId: null,
+      },
+    ],
+  };
+
+  const remoteAfterBridge = {
+    schemaVersion: 2,
+    lastModified: 3000,
+    lists: {},
+    inboxOutbox: [
+      {
+        id: 'inbox_1',
+        title: '暮湾词笺 · 2026-12-05 英语学习',
+        raw_body: '进度与笔记正文',
+        event_date: '2026-12-05',
+        category: '体会',
+        createdAt: 2000,
+        deliveredAt: 3000,
+        seeosItemId: 'uuid-seeos-001',
+      },
+    ],
+  };
+
+  const { merged, localChanged, remoteNeedsPush } = mergeVocabData(ipadLocal, remoteAfterBridge);
+  assert.equal(localChanged, true);
+  assert.equal(remoteNeedsPush, true);
+  assert.equal(merged.inboxOutbox.length, 2);
+
+  const item1 = merged.inboxOutbox.find((x) => x.id === 'inbox_1');
+  const item2 = merged.inboxOutbox.find((x) => x.id === 'inbox_2');
+  assert.equal(item1.deliveredAt, 3000);
+  assert.equal(item1.seeosItemId, 'uuid-seeos-001');
+  assert.equal(item2.deliveredAt, null);
+});
