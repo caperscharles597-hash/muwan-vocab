@@ -79,21 +79,20 @@ const els = {
   railImportBtn: document.getElementById('rail-import-btn'),
   tabbarInboxDot: document.getElementById('tabbar-inbox-dot'),
 
-  // Inbox Capture & Feed
+  // Inbox Bento, Capture & Timeline
+  bentoStudyCard: document.getElementById('bento-study-card'),
+  bentoStudyMetric: document.getElementById('bento-study-metric'),
+  bentoStudyBar: document.getElementById('bento-study-bar'),
+  bentoStudySub: document.getElementById('bento-study-sub'),
+  bentoInboxStatus: document.getElementById('bento-inbox-status'),
+  bentoInboxMetric: document.getElementById('bento-inbox-metric'),
+  bentoInboxSub: document.getElementById('bento-inbox-sub'),
+
   inboxCaptureForm: document.getElementById('inbox-capture-form'),
-  inboxTitleRow: document.getElementById('inbox-title-row'),
-  inboxTitleInput: document.getElementById('inbox-title-input'),
   inboxDraftInput: document.getElementById('inbox-draft-input'),
-  inboxDateInput: document.getElementById('inbox-date-input'),
-  toggleInboxTitleBtn: document.getElementById('toggle-inbox-title-btn'),
-  inboxMoreBtn: document.getElementById('inbox-more-btn'),
-  inboxMoreMenu: document.getElementById('inbox-more-menu'),
-  moreFillSummaryBtn: document.getElementById('more-fill-summary-btn'),
-  moreCopyDraftBtn: document.getElementById('more-copy-draft-btn'),
-  moreDirectSeeosBtn: document.getElementById('more-direct-seeos-btn'),
+  copyDraftBtn: document.getElementById('copy-draft-btn'),
   inboxSubmitBtn: document.getElementById('inbox-submit-btn'),
   generateStudySummaryBtn: document.getElementById('generate-study-summary-btn'),
-  summaryBridgeMeta: document.getElementById('summary-bridge-meta'),
   studyToInboxBtn: document.getElementById('study-to-inbox-btn'),
   inboxFeedTitle: document.getElementById('inbox-feed-title'),
   inboxFeedCount: document.getElementById('inbox-feed-count'),
@@ -236,16 +235,23 @@ function formatTodayDisplay(date = new Date()) {
   return `${m}月${d}日 ${wk}`;
 }
 
-function formatItemTime(ms, eventDate) {
+function formatTimelineParts(ms, eventDate) {
   const today = getLocalDateString();
   const d = ms ? new Date(ms) : null;
-  if (!d || Number.isNaN(d.getTime())) return eventDate || '';
+  if (!d || Number.isNaN(d.getTime())) {
+    return { time: '--:--', dateMini: eventDate && eventDate !== today ? eventDate.slice(5) : '' };
+  }
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
-  if (eventDate && eventDate !== today) {
-    return `${eventDate.slice(5)} ${hh}:${mm}`;
-  }
-  return `${hh}:${mm}`;
+  return {
+    time: `${hh}:${mm}`,
+    dateMini: eventDate && eventDate !== today ? eventDate.slice(5) : '',
+  };
+}
+
+function formatCardIndex(idx, total) {
+  const pad = total >= 100 ? 3 : 2;
+  return `${String(idx + 1).padStart(pad, '0')} / ${String(total).padStart(pad, '0')}`;
 }
 
 function renderHighlightedExample(exampleEn, targetWord) {
@@ -342,7 +348,7 @@ function applyTheme(themeChoice) {
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const resolved = themeChoice === 'system' ? (prefersDark ? 'dark' : 'light') : themeChoice;
   if (els.metaThemeColor) {
-    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#121517' : '#F1F2F0');
+    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#000000' : '#F5F5F7');
   }
 
   document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
@@ -353,7 +359,7 @@ function applyTheme(themeChoice) {
 function applyAccent(accent) {
   state.settings = saveSettings({ accent });
   document.querySelectorAll('[data-accent-toggle]').forEach((btn) => {
-    btn.textContent = accent === 'en-GB' ? '英音' : '美音';
+    btn.textContent = accent === 'en-GB' ? 'UK' : 'US';
     btn.setAttribute(
       'aria-label',
       accent === 'en-GB' ? '当前英式发音，轻触切换为美式' : '当前美式发音，轻触切换为英式'
@@ -468,13 +474,25 @@ function renderAll() {
   els.countMastered.textContent = String(masteredCount);
 
   if (els.railStudyCount) els.railStudyCount.textContent = String(allWords.length);
-  if (els.summaryBridgeMeta) {
-    els.summaryBridgeMeta.textContent = allWords.length
-      ? `已掌握 ${masteredCount}/${allWords.length}`
-      : '暂无词单';
+
+  const pct = allWords.length ? Math.round((masteredCount / allWords.length) * 100) : 0;
+  if (els.bentoStudyMetric) {
+    els.bentoStudyMetric.textContent = `${masteredCount} / ${allWords.length}`;
+  }
+  if (els.bentoStudyBar) {
+    els.bentoStudyBar.style.width = `${pct}%`;
+  }
+  if (els.bentoStudySub) {
+    els.bentoStudySub.textContent = !allWords.length
+      ? '轻触导入今日词单'
+      : reviewCount > 0
+      ? `还有 ${reviewCount} 词待复习`
+      : masteredCount === allWords.length
+      ? '今日词单已全部掌握'
+      : '轻触进入今日词卡';
   }
 
-  document.querySelectorAll('.filter-chip').forEach((chip) => {
+  document.querySelectorAll('.filter-pill').forEach((chip) => {
     chip.classList.toggle('active', chip.dataset.filter === state.filter);
   });
 
@@ -485,8 +503,7 @@ function renderAll() {
   });
 
   // Overview progress bar
-  const pct = allWords.length ? Math.round((masteredCount / allWords.length) * 100) : 0;
-  els.overviewProgressText.textContent = `已掌握 ${masteredCount} / ${allWords.length}，需复习 ${reviewCount}`;
+  els.overviewProgressText.textContent = `已掌握 ${masteredCount} / ${allWords.length}，待复习 ${reviewCount}`;
   els.overviewProgressFill.style.width = `${pct}%`;
 
   // Study stage
@@ -564,6 +581,8 @@ function renderInboxFeed() {
   const today = getLocalDateString();
   const todayCount = items.filter((it) => it.event_date === today).length;
   const pendingCount = items.filter((it) => !it.deliveredAt).length;
+  const gistReady = syncManager.isConfigured();
+  const hasPendingPush = Boolean(state.settings.pendingSync);
 
   if (els.railInboxCount) {
     els.railInboxCount.textContent = String(pendingCount > 0 ? pendingCount : todayCount);
@@ -572,10 +591,39 @@ function renderInboxFeed() {
     els.tabbarInboxDot.hidden = pendingCount === 0;
   }
   if (els.inboxFeedTitle) {
-    els.inboxFeedTitle.textContent = todayCount > 0 && todayCount === items.length ? '今天收进的' : '收件记录';
+    els.inboxFeedTitle.textContent =
+      todayCount > 0 && todayCount === items.length ? '今日时间轴' : '时间轴';
   }
   if (els.inboxFeedCount) {
     els.inboxFeedCount.textContent = `${items.length} 条`;
+  }
+
+  // Bento Inbox overview card
+  if (els.bentoInboxMetric) {
+    els.bentoInboxMetric.textContent = `${todayCount} 条`;
+  }
+  if (els.bentoInboxStatus) {
+    if (items.length === 0) {
+      els.bentoInboxStatus.textContent = '待记录';
+      els.bentoInboxStatus.dataset.tone = '';
+    } else if (pendingCount === 0) {
+      els.bentoInboxStatus.textContent = '已送达';
+      els.bentoInboxStatus.dataset.tone = 'live';
+    } else if (gistReady) {
+      els.bentoInboxStatus.textContent = `待接收 ${pendingCount}`;
+      els.bentoInboxStatus.dataset.tone = 'amber';
+    } else {
+      els.bentoInboxStatus.textContent = '本机暂存';
+      els.bentoInboxStatus.dataset.tone = '';
+    }
+  }
+  if (els.bentoInboxSub) {
+    els.bentoInboxSub.textContent =
+      pendingCount > 0
+        ? gistReady
+          ? '已入 Gist，等电脑接收'
+          : '配置 Gist 后自动送达 SEEOS'
+        : '后续可接入屏幕使用时间';
   }
 
   if (!els.inboxFeedList) return;
@@ -583,52 +631,55 @@ function renderInboxFeed() {
 
   if (!items.length) {
     els.inboxFeedList.innerHTML =
-      '<li class="inbox-empty">写下的想法和学习小结会在这里显示投递进度</li>';
+      '<li class="inbox-empty">随手记录的想法与 Study 小结，会按时间轴卡片排列在这里</li>';
     return;
   }
-
-  const gistReady = syncManager.isConfigured();
-  const hasPendingPush = Boolean(state.settings.pendingSync);
 
   const frag = document.createDocumentFragment();
   for (const item of items) {
     const isDelivered = Boolean(item.deliveredAt);
     const inGist = isDelivered || (gistReady && !hasPendingPush);
 
-    let trailText = '暂存本机';
+    let pillText = '本机暂存';
+    let stateClass = '';
     if (isDelivered) {
       const dt = new Date(item.deliveredAt);
       const hhmm = !Number.isNaN(dt.getTime())
         ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
         : '';
-      trailText = hhmm ? `已送达 SEEOS ${hhmm}` : '已送达 SEEOS';
+      pillText = hhmm ? `已达 SEEOS ${hhmm}` : '已达 SEEOS';
+      stateClass = 'is-delivered';
     } else if (inGist) {
-      trailText = '等电脑接收';
+      pillText = '等电脑接收';
+      stateClass = 'is-queued';
     } else if (gistReady) {
-      trailText = '待同步至 Gist';
+      pillText = '待同步';
+      stateClass = 'is-queued';
     }
 
+    const { time, dateMini } = formatTimelineParts(item.createdAt, item.event_date);
+
     const li = document.createElement('li');
-    li.className = 'inbox-item-card';
+    li.className = `timeline-item ${stateClass}`.trim();
     li.innerHTML = `
-      <div class="inbox-item-head">
-        <span>${escapeHtml(formatItemTime(item.createdAt, item.event_date))}</span>
-        <span class="inbox-item-cat">${escapeHtml(item.category || '体会')}</span>
+      <div class="timeline-axis" aria-hidden="true">
+        <span class="timeline-time">${escapeHtml(time)}</span>
+        ${dateMini ? `<span class="timeline-date-mini">${escapeHtml(dateMini)}</span>` : ''}
+        <span class="timeline-node"></span>
+        <span class="timeline-line"></span>
       </div>
-      ${item.title ? `<div class="inbox-item-title">${escapeHtml(item.title)}</div>` : ''}
-      <p class="inbox-item-body">${escapeHtml(item.raw_body)}</p>
-      <div class="delivery-trail" aria-label="投递进度：${escapeHtml(trailText)}">
-        <span class="trail-nodes" aria-hidden="true">
-          <span class="trail-dot ${isDelivered ? 'is-delivered' : 'is-reached'}"></span>
-          <span class="trail-line ${isDelivered ? 'is-delivered' : inGist ? 'is-reached' : ''}"></span>
-          <span class="trail-dot ${isDelivered ? 'is-delivered' : inGist ? 'is-reached' : ''}"></span>
-          <span class="trail-line ${isDelivered ? 'is-delivered' : ''}"></span>
-          <span class="trail-dot ${isDelivered ? 'is-delivered' : ''}"></span>
-        </span>
-        <span class="trail-label ${isDelivered ? 'is-delivered' : ''}">${escapeHtml(trailText)}</span>
+      <div class="timeline-card">
+        ${item.title ? `<div class="timeline-card-title">${escapeHtml(item.title)}</div>` : ''}
+        <p class="timeline-card-body">${escapeHtml(item.raw_body)}</p>
+        <div class="timeline-card-foot">
+          <span class="delivery-pill ${stateClass}">
+            <span class="delivery-pill-dot" aria-hidden="true"></span>
+            <span>${escapeHtml(pillText)}</span>
+          </span>
+        </div>
       </div>
     `;
-    li.addEventListener('click', () => {
+    li.querySelector('.timeline-card').addEventListener('click', () => {
       li.classList.toggle('is-expanded');
     });
     frag.appendChild(li);
@@ -641,7 +692,7 @@ function renderFlashcard(word, idx, total) {
   els.frontRibbon.dataset.status = word.status;
   els.backRibbon.dataset.status = word.status;
 
-  els.cardIndexFront.textContent = `${idx + 1} / ${total}`;
+  els.cardIndexFront.textContent = formatCardIndex(idx, total);
   els.frontWord.textContent = word.word;
   els.frontPhonetic.textContent = word.phonetic || '';
 
@@ -679,7 +730,7 @@ function maskTargetWordInSentence(sentence, target) {
 
 function renderQuiz(word, idx, total) {
   els.quizRibbon.dataset.status = word.status;
-  els.quizIndex.textContent = `${idx + 1} / ${total}`;
+  els.quizIndex.textContent = formatCardIndex(idx, total);
   els.quizMeaning.textContent = word.meaning || '请听发音拼写单词';
 
   if (state.quizHintShown) {
@@ -788,47 +839,34 @@ function autoGrowInboxTextarea() {
   const ta = els.inboxDraftInput;
   if (!ta) return;
   ta.style.height = 'auto';
-  const next = Math.min(Math.max(ta.scrollHeight, 120), 340);
+  const next = Math.min(Math.max(ta.scrollHeight, 104), 320);
   ta.style.height = `${next}px`;
 }
 
 function hydrateInboxDraftUI() {
   const draft = state.inboxDraft;
-  els.inboxTitleInput.value = draft.title || '';
   els.inboxDraftInput.value = draft.body || '';
-  els.inboxDateInput.value = draft.eventDate || getLocalDateString();
-  const shouldShowTitle = Boolean(draft.showTitle || draft.title);
-  els.inboxTitleRow.hidden = !shouldShowTitle;
-  els.toggleInboxTitleBtn.textContent = shouldShowTitle ? '隐藏标题' : '+ 标题';
-
-  document.querySelectorAll('[data-inbox-cat]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.inboxCat === (draft.category || '体会'));
-  });
   autoGrowInboxTextarea();
 }
 
 function persistInboxDraftFromUI() {
+  const body = els.inboxDraftInput.value;
   state.inboxDraft = saveInboxDraft({
-    title: els.inboxTitleInput.value,
-    body: els.inboxDraftInput.value,
-    eventDate: els.inboxDateInput.value || getLocalDateString(),
-    showTitle: !els.inboxTitleRow.hidden,
+    title: body.trim() ? state.inboxDraft.title || '' : '',
+    body,
   });
 }
 
 function populateStudySummaryIntoInbox() {
   const list = getCurrentList();
   if (!list || !list.words?.length) {
-    showToast('当前没有可汇总的词单');
+    showToast('当前没有可汇总的 Study 词单');
     return;
   }
   const report = formatSeeosInboxReport(list);
   state.inboxDraft = saveInboxDraft({
     title: report.title,
     body: report.raw_body,
-    category: '体会',
-    eventDate: report.event_date || getLocalDateString(),
-    showTitle: true,
   });
   hydrateInboxDraftUI();
   setActiveSpace('inbox');
@@ -836,7 +874,7 @@ function populateStudySummaryIntoInbox() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   els.inboxDraftInput.focus();
-  showToast('已按今日词单与笔记填入草稿');
+  showToast('已插入今日 Study 小结');
 }
 
 async function submitInboxCapture(e) {
@@ -847,19 +885,18 @@ async function submitInboxCapture(e) {
     return;
   }
 
-  const title = els.inboxTitleInput.value.trim().slice(0, 120);
-  const eventDate = els.inboxDateInput.value || getLocalDateString();
-  const category = state.inboxDraft.category || '体会';
+  const title = String(state.inboxDraft.title || '').trim().slice(0, 120);
+  const eventDate = getLocalDateString();
 
   const entry = createInboxOutboxEntry({
     title,
     raw_body: rawBody,
     event_date: eventDate,
-    category,
+    category: '',
   });
 
   els.inboxSubmitBtn.disabled = true;
-  els.inboxSubmitBtn.textContent = '收进中...';
+  els.inboxSubmitBtn.classList.add('is-sending');
 
   try {
     // Optional direct local SEEOS delivery if explicitly configured
@@ -886,7 +923,7 @@ async function submitInboxCapture(e) {
     await saveVocabStore(state.store);
 
     // Clear draft after persisting
-    state.inboxDraft = clearInboxDraft({ keepCategory: true });
+    state.inboxDraft = clearInboxDraft();
     hydrateInboxDraftUI();
     renderAll();
 
@@ -916,7 +953,7 @@ async function submitInboxCapture(e) {
     }
   } finally {
     els.inboxSubmitBtn.disabled = false;
-    els.inboxSubmitBtn.textContent = '收进 Inbox';
+    els.inboxSubmitBtn.classList.remove('is-sending');
   }
 }
 
@@ -1401,14 +1438,20 @@ function bindEvents() {
     openImportModal();
   });
 
+  // Bento Study widget quick jump
+  if (els.bentoStudyCard) {
+    els.bentoStudyCard.addEventListener('click', () => {
+      setActiveSpace('study');
+      renderAll();
+    });
+  }
+
   // Inbox Capture events
   els.inboxCaptureForm.addEventListener('submit', submitInboxCapture);
   els.inboxDraftInput.addEventListener('input', () => {
     autoGrowInboxTextarea();
     persistInboxDraftFromUI();
   });
-  els.inboxTitleInput.addEventListener('input', persistInboxDraftFromUI);
-  els.inboxDateInput.addEventListener('change', persistInboxDraftFromUI);
 
   els.inboxDraftInput.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {
@@ -1416,54 +1459,11 @@ function bindEvents() {
       submitInboxCapture();
     }
   });
-  els.inboxTitleInput.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {
-      e.preventDefault();
-      submitInboxCapture();
-    }
-  });
 
-  document.querySelectorAll('[data-inbox-cat]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const cat = btn.dataset.inboxCat;
-      state.inboxDraft = saveInboxDraft({ category: cat });
-      document.querySelectorAll('[data-inbox-cat]').forEach((b) => {
-        b.classList.toggle('active', b.dataset.inboxCat === cat);
-      });
-    });
-  });
-
-  els.toggleInboxTitleBtn.addEventListener('click', () => {
-    const nextHidden = !els.inboxTitleRow.hidden;
-    els.inboxTitleRow.hidden = nextHidden;
-    els.toggleInboxTitleBtn.textContent = nextHidden ? '+ 标题' : '隐藏标题';
-    persistInboxDraftFromUI();
-    if (!nextHidden) els.inboxTitleInput.focus();
-  });
-
-  // More popover menu
-  els.inboxMoreBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const opening = els.inboxMoreMenu.hidden;
-    els.inboxMoreMenu.hidden = !opening;
-    els.inboxMoreBtn.setAttribute('aria-expanded', String(opening));
-  });
-  document.addEventListener('click', (e) => {
-    if (!els.inboxMoreMenu.hidden && !e.target.closest('.more-menu-wrap')) {
-      els.inboxMoreMenu.hidden = true;
-      els.inboxMoreBtn.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  els.moreFillSummaryBtn.addEventListener('click', () => {
-    els.inboxMoreMenu.hidden = true;
-    populateStudySummaryIntoInbox();
-  });
   els.generateStudySummaryBtn.addEventListener('click', populateStudySummaryIntoInbox);
   els.studyToInboxBtn.addEventListener('click', populateStudySummaryIntoInbox);
 
-  els.moreCopyDraftBtn.addEventListener('click', async () => {
-    els.inboxMoreMenu.hidden = true;
+  els.copyDraftBtn.addEventListener('click', async () => {
     const text = els.inboxDraftInput.value.trim();
     if (!text) {
       showToast('输入框为空');
@@ -1477,11 +1477,6 @@ function bindEvents() {
       document.execCommand('copy');
       showToast('已复制');
     }
-  });
-
-  els.moreDirectSeeosBtn.addEventListener('click', () => {
-    els.inboxMoreMenu.hidden = true;
-    openDirectSeeosModal();
   });
 
   // Mode segmented tabs
@@ -1503,8 +1498,8 @@ function bindEvents() {
     });
   });
 
-  // Filter chips
-  document.querySelectorAll('.filter-chip').forEach((chip) => {
+  // Filter pills
+  document.querySelectorAll('.filter-pill').forEach((chip) => {
     chip.addEventListener('click', () => {
       state.filter = chip.dataset.filter;
       state.currentIndex = 0;
@@ -1812,7 +1807,6 @@ function bindEvents() {
   // Global keyboard shortcuts (iPad Magic Keyboard / Desktop)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      els.inboxMoreMenu.hidden = true;
       document.querySelectorAll('.modal-backdrop').forEach((m) => {
         if (!m.hidden) closeModal(m);
       });

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'venrin-v2.1.0';
+const CACHE_VERSION = 'venrin-v3.0.0';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -59,41 +59,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Only handle same-origin app shell assets
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Navigation requests: network-first with offline index.html fallback
-  if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put('./index.html', copy));
-          }
-          return response;
-        })
-        .catch(() => caches.match('./index.html').then((r) => r || caches.match('./')))
-    );
-    return;
-  }
-
-  // Static assets: stale-while-revalidate
+  // Network-first for all app shell assets so updates appear immediately on first refresh,
+  // with instant offline Cache Storage fallback.
   event.respondWith(
-    caches.match(request).then((cached) => {
-      const networkFetch = fetch(request)
-        .then((response) => {
-          if (response && response.ok && response.type === 'basic') {
-            const copy = response.clone();
-            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-
-      return cached || networkFetch;
-    })
+    fetch(request, { cache: 'no-cache' })
+      .then((response) => {
+        if (response && response.ok && response.type === 'basic') {
+          const copy = response.clone();
+          const cacheKey = request.mode === 'navigate' ? './index.html' : request;
+          caches.open(CACHE_VERSION).then((cache) => cache.put(cacheKey, copy));
+        }
+        return response;
+      })
+      .catch(() => {
+        if (request.mode === 'navigate') {
+          return caches.match('./index.html').then((r) => r || caches.match('./'));
+        }
+        return caches.match(request);
+      })
   );
 });

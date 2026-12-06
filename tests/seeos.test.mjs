@@ -46,8 +46,8 @@ test('formatSeeosInboxReport compiles mastery stats, word notes, review words, a
 
   const report = formatSeeosInboxReport(list);
   assert.equal(report.event_date, '2026-12-05');
-  assert.equal(report.title, 'Venrin · 2026-12-05 英语学习（已掌握 2/3）');
-  assert.match(report.raw_body, /【Venrin · 2026-12-05 英语学习】/);
+  assert.equal(report.title, 'Study · 2026-12-05（已掌握 2/3）');
+  assert.match(report.raw_body, /【Study · 2026-12-05 词汇小结】/);
   assert.match(report.raw_body, /共 3 词｜已掌握 2｜需复习 1/);
   assert.match(report.raw_body, /▸ 词笺笔记与辨析：/);
   assert.match(report.raw_body, /acquire（\/əˈkwaɪər\/，v\. 获得，取得；学到）：常搭配 acquire a good command of/);
@@ -99,10 +99,17 @@ test('createInboxOutboxEntry enforces SEEOS contract limits and defaults', () =>
   assert.equal(entry.deliveredAt, null);
   assert.equal(entry.seeosItemId, null);
 
-  const fallbackCat = createInboxOutboxEntry({
-    raw_body: '测试默认分类',
+  const emptyCat = createInboxOutboxEntry({
+    raw_body: '测试无分类纯文本记录',
     event_date: '2026-12-06',
-    category: 'invalid',
+    category: '',
   });
-  assert.equal(fallbackCat.category, '体会');
+  assert.equal(emptyCat.category, '');
+
+  const longCat = createInboxOutboxEntry({
+    raw_body: '测试超长分类截断',
+    event_date: '2026-12-06',
+    category: 'C'.repeat(60),
+  });
+  assert.equal(longCat.category.length, 40);
 });

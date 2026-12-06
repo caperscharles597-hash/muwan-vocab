@@ -43,13 +43,13 @@ export function formatSeeosInboxReport(list, { extraReflection = '' } = {}) {
   const noted = words.filter((w) => String(w.note || '').trim().length > 0);
   const reflection = String(extraReflection || list?.dailyNote || '').trim();
 
-  const title = `Venrin · ${date || '每日'} 英语学习（已掌握 ${mastered.length}/${words.length}）`.slice(
+  const title = `Study · ${date || '每日'}（已掌握 ${mastered.length}/${words.length}）`.slice(
     0,
     120
   );
 
   const lines = [];
-  lines.push(`【Venrin · ${date || '学习记录'} 英语学习】`);
+  lines.push(`【Study · ${date || '学习记录'} 词汇小结】`);
   const statBits = [
     `共 ${words.length} 词`,
     `已掌握 ${mastered.length}`,
@@ -162,7 +162,7 @@ export function createInboxOutboxEntry(payload) {
     title: String(payload?.title || '').trim().slice(0, 120),
     raw_body: String(payload?.raw_body || '').trim().slice(0, 20000),
     event_date: String(payload?.event_date || '').trim(),
-    category: SEEOS_CATEGORIES.includes(payload?.category) ? payload.category : '体会',
+    category: String(payload?.category || '').trim().slice(0, 40),
     createdAt: now,
     deliveredAt: null,
     seeosItemId: null,
@@ -243,7 +243,7 @@ export async function postToSeeosInbox(config, payload) {
     throw new Error('归属日期格式需为 YYYY-MM-DD');
   }
 
-  const category = SEEOS_CATEGORIES.includes(payload?.category) ? payload.category : '体会';
+  const category = String(payload?.category || '').trim().slice(0, 40);
   const title = String(payload?.title || '').trim().slice(0, 120);
 
   // Strict contract body: no extra keys allowed (extra="forbid")

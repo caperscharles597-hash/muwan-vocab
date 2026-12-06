@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
   <title>Venrin</title>
-  <meta name="description" content="Venrin — 适配 iPhone 与 iPad 的英语学习与 Inbox 随手记录 PWA，支持离线使用与 GitHub Gist 跨设备同步。">
+  <meta name="description" content="Venrin — 面向 iPhone 与 iPad 的个人 Inbox 采集与 Study 学习伴侣 PWA。">
 
   <!-- iOS / iPadOS PWA Configuration -->
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,14 +12,14 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Venrin">
   <meta name="format-detection" content="telephone=no">
-  <meta name="theme-color" content="#F1F2F0" id="meta-theme-color">
+  <meta name="theme-color" content="#F5F5F7" id="meta-theme-color">
 
   <link rel="manifest" href="./manifest.json">
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="icon" type="image/svg+xml" href="./icons/favicon.svg">
   <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
 
-  <!-- Zero-flash initial theme & space bootstrap -->
+  <!-- Zero-flash initial theme bootstrap -->
   <script>
     (function () {
       try {
@@ -32,7 +32,7 @@
           document.documentElement.setAttribute('data-theme', theme);
         }
         var meta = document.getElementById('meta-theme-color');
-        if (meta) meta.setAttribute('content', resolved === 'dark' ? '#121517' : '#F1F2F0');
+        if (meta) meta.setAttribute('content', resolved === 'dark' ? '#000000' : '#F5F5F7');
       } catch (e) {}
     })();
   </script>
@@ -41,38 +41,29 @@
 </head>
 <body data-space="inbox">
   <div class="app-shell">
-    <!-- Mobile Top Bar (< 768px) -->
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div class="brand-group">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="4" y="4" width="16" height="16" rx="3"></rect>
-              <line x1="8" y1="8" x2="8" y2="16"></line>
-              <line x1="12" y1="9" x2="16" y2="9"></line>
-              <line x1="12" y1="13" x2="15" y2="13"></line>
+    <!-- Mobile Top Header (< 768px): iOS Large Title + 饭耳-style Live Sync Capsule -->
+    <header class="ios-topbar">
+      <div class="ios-topbar-row">
+        <div class="ios-title-block">
+          <h1 class="ios-large-title space-inbox">Inbox</h1>
+          <h1 class="ios-large-title space-study">Study</h1>
+          <span class="ios-date-sub space-inbox" id="mobile-inbox-date"></span>
+          <button type="button" class="ios-date-picker-btn space-study" id="open-history-btn" aria-label="切换 Study 词单">
+            <span id="active-date-label">加载中</span>
+            <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 8l4 4 4-4"></path>
             </svg>
-          </div>
-          <div class="brand-text">
-            <span class="brand-title">Venrin</span>
-            <span class="topbar-date-text" id="mobile-inbox-date"></span>
-            <button type="button" class="date-pill" id="open-history-btn" aria-label="切换历史词单">
-              <span id="active-date-label">加载中</span>
-              <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M6 8l4 4 4-4"></path>
-              </svg>
-            </button>
-          </div>
+          </button>
         </div>
 
-        <div class="topbar-actions">
-          <button type="button" class="sync-pill" id="sync-status-btn" data-state="unconfigured" title="点击立即同步或配置云同步">
-            <span class="sync-dot" aria-hidden="true"></span>
-            <span class="sync-label" id="sync-status-label">未配置</span>
+        <div class="ios-top-actions">
+          <button type="button" class="status-capsule" id="sync-status-btn" data-state="unconfigured" title="点击同步或配置">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="sync-status-label">未同步</span>
           </button>
 
-          <button type="button" class="icon-btn" id="open-settings-btn" aria-label="设置" title="设置与备份">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="circle-icon-btn" id="open-settings-btn" aria-label="设置">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
             </svg>
@@ -81,317 +72,303 @@
       </div>
     </header>
 
-    <!-- Main App Grid: Left Catalog Rail + Center Stage + Right Context Panel -->
-    <div class="catalog-layout">
-      <!-- Left Catalog Navigation (Hidden <768px, Icon Rail 768-1079px, Sidebar >=1080px) -->
-      <aside class="catalog-nav" aria-label="主导航">
-        <div class="rail-brand">
-          <div class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="4" y="4" width="16" height="16" rx="3"></rect>
-              <line x1="8" y1="8" x2="8" y2="16"></line>
-              <line x1="12" y1="9" x2="16" y2="9"></line>
-              <line x1="12" y1="13" x2="15" y2="13"></line>
-            </svg>
-          </div>
-          <span class="brand-title rail-only-wide">Venrin</span>
+    <!-- App Workspace Grid -->
+    <div class="ios-layout">
+      <!-- iPad Sidebar (>= 768px) -->
+      <aside class="ios-sidebar" aria-label="主导航">
+        <div class="sidebar-brand">
+          <span class="sidebar-logo-dot" aria-hidden="true">V</span>
+          <span class="sidebar-brand-name wide-only">Venrin</span>
         </div>
 
-        <nav class="rail-spaces" aria-label="空间切换">
-          <button type="button" class="rail-item is-active" data-space-switch="inbox">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <nav class="sidebar-nav" aria-label="模块切换">
+          <button type="button" class="sidebar-btn is-active" data-space-switch="inbox">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
               <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
             </svg>
-            <span class="rail-item-label">收件</span>
-            <span class="rail-count" id="rail-inbox-count">0</span>
+            <span class="sidebar-btn-label">Inbox</span>
+            <span class="sidebar-badge" id="rail-inbox-count">0</span>
           </button>
 
-          <button type="button" class="rail-item" data-space-switch="study">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
-              <line x1="7.5" y1="8" x2="7.5" y2="16"></line>
-              <line x1="11.5" y1="9.5" x2="17" y2="9.5"></line>
-              <line x1="11.5" y1="13.5" x2="15.5" y2="13.5"></line>
+          <button type="button" class="sidebar-btn" data-space-switch="study">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
             </svg>
-            <span class="rail-item-label">学词</span>
-            <span class="rail-count" id="rail-study-count">0</span>
+            <span class="sidebar-btn-label">Study</span>
+            <span class="sidebar-badge" id="rail-study-count">0</span>
           </button>
         </nav>
 
-        <div class="rail-section rail-only-wide">
-          <div class="rail-section-head">
-            <span class="rail-section-title">词单</span>
-            <button type="button" class="rail-mini-action" id="rail-import-btn" title="导入今日单词">导入</button>
+        <div class="sidebar-section wide-only">
+          <div class="sidebar-sec-head">
+            <span>Study 词单</span>
+            <button type="button" class="sidebar-link" id="rail-import-btn">+ 导入</button>
           </div>
-          <ul class="rail-date-list" id="rail-date-list"></ul>
-          <button type="button" class="rail-more-dates" id="rail-all-history-btn" hidden>全部历史词单</button>
+          <ul class="sidebar-date-list" id="rail-date-list"></ul>
+          <button type="button" class="sidebar-more-btn" id="rail-all-history-btn" hidden>全部历史</button>
         </div>
 
-        <div class="rail-footer">
-          <button type="button" class="rail-item rail-sync-btn" id="rail-sync-btn" data-state="unconfigured" title="点击立即同步或配置云同步">
-            <span class="sync-dot" aria-hidden="true"></span>
-            <span class="rail-item-label" id="rail-sync-label">未配置</span>
+        <div class="sidebar-footer">
+          <button type="button" class="sidebar-btn" id="rail-sync-btn" data-state="unconfigured" title="点击同步或配置">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span class="sidebar-btn-label" id="rail-sync-label">未同步</span>
           </button>
-          <button type="button" class="rail-item" id="rail-settings-btn" title="设置与备份">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <button type="button" class="sidebar-btn" id="rail-settings-btn" title="设置">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"></path>
             </svg>
-            <span class="rail-item-label">设置</span>
+            <span class="sidebar-btn-label">设置</span>
           </button>
         </div>
       </aside>
 
       <!-- Center Main Stage -->
-      <main class="main-stage">
-        <!-- SPACE 1: INBOX CAPTURE -->
-        <section class="space-panel space-inbox" id="inbox-stage" aria-label="收件">
-          <div class="stage-header desktop-only">
-            <h1 class="stage-title">收件</h1>
-            <span class="stage-subtitle" id="desktop-inbox-date"></span>
+      <main class="main-column">
+        <!-- ===================== SPACE 1: INBOX ===================== -->
+        <section class="space-inbox" id="inbox-stage" aria-label="Inbox">
+          <div class="desktop-stage-head">
+            <div>
+              <h1 class="ios-large-title">Inbox</h1>
+              <span class="ios-date-sub" id="desktop-inbox-date"></span>
+            </div>
           </div>
 
-          <form class="capture-card" id="inbox-capture-form" autocomplete="off">
-            <div class="capture-title-row" id="inbox-title-row" hidden>
-              <input
-                type="text"
-                id="inbox-title-input"
-                class="capture-title-input"
-                maxlength="120"
-                placeholder="标题（可选）"
-                aria-label="标题（可选）"
-              >
-            </div>
+          <!-- Modular Bento Strip (Extensible for future Screen Time / Watch cards) -->
+          <div class="bento-strip" id="module-bento-grid">
+            <button type="button" class="bento-card" id="bento-study-card">
+              <div class="bento-card-top">
+                <span class="bento-label">Study</span>
+                <span class="bento-chevron" aria-hidden="true">›</span>
+              </div>
+              <div class="bento-metric" id="bento-study-metric">0 / 0</div>
+              <div class="bento-progress-track" aria-hidden="true">
+                <div class="bento-progress-fill" id="bento-study-bar" style="width: 0%"></div>
+              </div>
+              <div class="bento-foot" id="bento-study-sub">点击进入今日词卡</div>
+            </button>
 
+            <div class="bento-card bento-card-static">
+              <div class="bento-card-top">
+                <span class="bento-label">今日采集</span>
+                <span class="bento-pill" id="bento-inbox-status">待同步</span>
+              </div>
+              <div class="bento-metric" id="bento-inbox-metric">0 条</div>
+              <div class="bento-foot" id="bento-inbox-sub">后续可接入屏幕使用时间</div>
+            </div>
+          </div>
+
+          <!-- Zero-Clutter Composer (No category/title/date friction) -->
+          <form class="composer-card" id="inbox-capture-form" autocomplete="off">
             <textarea
               id="inbox-draft-input"
-              class="capture-textarea"
-              rows="5"
+              class="composer-textarea"
+              rows="3"
               maxlength="20000"
-              placeholder="写下此刻在想的事"
-              aria-label="收件内容"
+              placeholder="随手记下一件事、想法或灵感…"
+              aria-label="Inbox 输入框"
             ></textarea>
 
-            <div class="capture-toolbar">
-              <div class="capture-meta-left">
-                <div class="cat-tabs" role="group" aria-label="分类">
-                  <button type="button" class="cat-tab" data-inbox-cat="日记">日记</button>
-                  <button type="button" class="cat-tab active" data-inbox-cat="体会">体会</button>
-                  <button type="button" class="cat-tab" data-inbox-cat="想法">想法</button>
-                </div>
+            <div class="composer-bar">
+              <button type="button" class="chip-action-btn" id="generate-study-summary-btn">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14"></path>
+                </svg>
+                <span>插入今日 Study 小结</span>
+              </button>
 
-                <label class="capture-date-wrap" title="归属日期">
-                  <input type="date" id="inbox-date-input" class="capture-date-input" aria-label="归属日期">
-                </label>
-              </div>
-
-              <div class="capture-actions-right">
-                <button type="button" class="text-action-btn" id="toggle-inbox-title-btn">+ 标题</button>
-
-                <div class="more-menu-wrap">
-                  <button type="button" class="icon-btn icon-btn-sm" id="inbox-more-btn" aria-label="更多操作" aria-expanded="false">
-                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-                      <circle cx="5" cy="12" r="1.2" fill="currentColor"></circle>
-                      <circle cx="12" cy="12" r="1.2" fill="currentColor"></circle>
-                      <circle cx="19" cy="12" r="1.2" fill="currentColor"></circle>
-                    </svg>
-                  </button>
-                  <div class="more-popover" id="inbox-more-menu" hidden role="menu">
-                    <button type="button" class="popover-item" id="more-fill-summary-btn" role="menuitem">用今日词单填入小结</button>
-                    <button type="button" class="popover-item" id="more-copy-draft-btn" role="menuitem">复制当前内容</button>
-                    <button type="button" class="popover-item" id="more-direct-seeos-btn" role="menuitem">本机直连 SEEOS 设置</button>
-                  </div>
-                </div>
-
-                <button type="submit" class="btn btn-primary" id="inbox-submit-btn">收进 Inbox</button>
+              <div class="composer-right">
+                <button type="button" class="composer-copy-btn" id="copy-draft-btn" title="复制文本" aria-label="复制文本">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="9" y="9" width="13" height="13" rx="2.5"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                </button>
+                <button type="submit" class="send-circle-btn" id="inbox-submit-btn" aria-label="发送至 Inbox" title="发送至 Inbox (⌘↩)">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 19V5"></path>
+                    <path d="M5 12l7-7 7 7"></path>
+                  </svg>
+                </button>
               </div>
             </div>
           </form>
 
-          <div class="summary-bridge-row">
-            <button type="button" class="summary-bridge-btn" id="generate-study-summary-btn">
-              <span>用今日词单生成学习小结</span>
-              <span class="summary-bridge-meta" id="summary-bridge-meta"></span>
-            </button>
-          </div>
-
           <p class="keyboard-hint" aria-hidden="true">
-            <span><kbd>⌘</kbd><kbd>↩</kbd>收进 Inbox</span>
-            <span><kbd>⌘</kbd><kbd>1</kbd>收件</span>
-            <span><kbd>⌘</kbd><kbd>2</kbd>学词</span>
+            <span><kbd>⌘</kbd><kbd>↩</kbd>发送</span>
+            <span><kbd>⌘</kbd><kbd>1</kbd>Inbox</span>
+            <span><kbd>⌘</kbd><kbd>2</kbd>Study</span>
           </p>
         </section>
 
-        <!-- SPACE 2: STUDY (VOCABULARY) -->
-        <section class="space-panel space-study" id="study-stage" aria-label="学词">
-          <div class="stage-header desktop-only">
-            <div class="stage-header-left">
-              <h1 class="stage-title">学词</h1>
-              <button type="button" class="date-pill" id="desktop-history-btn" aria-label="切换历史词单">
+        <!-- ===================== SPACE 2: STUDY ===================== -->
+        <section class="space-study" id="study-stage" aria-label="Study">
+          <div class="desktop-stage-head">
+            <div class="desktop-head-left">
+              <h1 class="ios-large-title">Study</h1>
+              <button type="button" class="ios-date-picker-btn" id="desktop-history-btn" aria-label="切换 Study 词单">
                 <span id="desktop-date-label">加载中</span>
-                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M6 8l4 4 4-4"></path>
                 </svg>
               </button>
             </div>
-            <div class="stage-header-actions">
-              <button type="button" class="btn btn-subtle btn-sm" id="study-to-inbox-btn">生成学习小结</button>
-              <button type="button" class="btn btn-primary btn-sm" id="header-import-btn">导入今日单词</button>
+            <div class="desktop-head-actions">
+              <button type="button" class="pill-btn pill-btn-ghost" id="study-to-inbox-btn">归档小结</button>
+              <button type="button" class="pill-btn pill-btn-ink" id="header-import-btn">+ 导入词单</button>
             </div>
           </div>
 
-          <!-- Daily Import Banner (when today has no imported deck yet) -->
-          <div class="today-banner" id="today-import-banner" hidden>
-            <div class="today-banner-copy">
-              <strong id="today-banner-title">今日词单尚未导入</strong>
-              <p>粘贴 Markdown 或纯文本词表，确认后生成今日词单。</p>
+          <!-- Daily Import Prompt (shown when today has no list yet) -->
+          <div class="import-callout" id="today-import-banner" hidden>
+            <div class="import-callout-text">
+              <strong id="today-banner-title">今日 Study 词单待导入</strong>
+              <span>粘贴 Markdown 或纯文本词汇表立即开始</span>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" id="banner-import-btn">导入今日单词</button>
+            <button type="button" class="pill-btn pill-btn-ink" id="banner-import-btn">导入</button>
           </div>
 
-          <!-- Study Controls Toolbar -->
-          <div class="study-toolbar">
-            <div class="segmented" role="tablist" aria-label="学习模式">
-              <button type="button" class="segmented-btn active" data-mode="flashcard" role="tab" aria-selected="true">词卡记忆</button>
-              <button type="button" class="segmented-btn" data-mode="quiz" role="tab" aria-selected="false">拼写测验</button>
+          <!-- Study Mode & Filter Row -->
+          <div class="study-controls">
+            <div class="ios-segmented" role="tablist" aria-label="Study 模式">
+              <button type="button" class="ios-seg-btn active" data-mode="flashcard" role="tab" aria-selected="true">词卡</button>
+              <button type="button" class="ios-seg-btn" data-mode="quiz" role="tab" aria-selected="false">拼写</button>
             </div>
 
-            <div class="filter-bar" role="group" aria-label="词卡筛选">
-              <button type="button" class="filter-chip active" data-filter="all">
-                全部<span class="chip-count" id="count-all">0</span>
+            <div class="filter-pills" role="group" aria-label="筛选">
+              <button type="button" class="filter-pill active" data-filter="all">
+                全部 <span class="num" id="count-all">0</span>
               </button>
-              <button type="button" class="filter-chip" data-filter="review">
-                需复习<span class="chip-count" id="count-review">0</span>
+              <button type="button" class="filter-pill" data-filter="review">
+                待复习 <span class="num" id="count-review">0</span>
               </button>
-              <button type="button" class="filter-chip" data-filter="mastered">
-                已掌握<span class="chip-count" id="count-mastered">0</span>
+              <button type="button" class="filter-pill" data-filter="mastered">
+                已掌握 <span class="num" id="count-mastered">0</span>
               </button>
             </div>
           </div>
 
-          <!-- 3D Flashcard Stage -->
+          <!-- 3D Sculpted Study Card -->
           <div class="stage-wrap" id="flashcard-stage">
             <div class="card-scene" id="card-scene">
-              <div class="card-flipper" id="card-flipper" tabindex="0" role="button" aria-label="轻触翻转词卡">
-                <!-- Front Face -->
-                <div class="card-face card-front" id="card-front">
-                  <div class="slip-ribbon" id="front-ribbon" data-status="unlearned"></div>
-                  <div class="card-meta-row">
-                    <span class="card-index" id="card-index-front">1 / 1</span>
-                  </div>
-
-                  <div class="card-front-body">
-                    <div class="headword" id="front-word">acquire</div>
-                    <div class="phonetic" id="front-phonetic">/əˈkwaɪər/</div>
-                    <div class="speak-row">
-                      <button type="button" class="speak-btn" id="front-speak-btn" aria-label="朗读单词">
-                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                        </svg>
-                        <span>听发音</span>
-                      </button>
-                      <button type="button" class="accent-toggle" data-accent-toggle title="切换美式或英式发音">美音</button>
+              <div class="card-flipper" id="card-flipper" tabindex="0" role="button" aria-label="点击翻转词卡">
+                <!-- Front -->
+                <div class="study-face card-front" id="card-front">
+                  <div class="card-top-bar">
+                    <span class="mono-index" id="card-index-front">01 / 01</span>
+                    <div class="card-top-right">
+                      <span class="state-dot-pill" id="front-ribbon" data-status="unlearned"></span>
+                      <button type="button" class="accent-chip" data-accent-toggle title="切换美音或英音">US</button>
                     </div>
                   </div>
 
-                  <div class="card-hint">轻触翻面查看释义与例句</div>
-                </div>
-
-                <!-- Back Face -->
-                <div class="card-face card-back" id="card-back">
-                  <div class="slip-ribbon" id="back-ribbon" data-status="unlearned"></div>
-                  <div class="card-meta-row">
-                    <div class="back-head-compact">
-                      <strong id="back-word">acquire</strong>
-                      <span id="back-phonetic">/əˈkwaɪər/</span>
-                    </div>
-                    <button type="button" class="mini-speak-btn" id="back-word-speak-btn" aria-label="朗读单词" title="朗读单词">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                  <div class="card-front-center">
+                    <div class="study-word" id="front-word">acquire</div>
+                    <div class="study-phonetic" id="front-phonetic">/əˈkwaɪər/</div>
+                    <button type="button" class="audio-pill-btn" id="front-speak-btn" aria-label="朗读单词">
+                      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                         <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
                       </svg>
+                      <span>朗读</span>
                     </button>
                   </div>
 
-                  <div class="card-back-body">
-                    <div class="meaning-section">
-                      <div class="section-caption">释义</div>
-                      <p class="meaning-text" id="back-meaning"></p>
+                  <div class="card-bottom-hint">轻触翻转</div>
+                </div>
+
+                <!-- Back (饭耳-style structured 3 blocks: 释义 / 例句 / 笔记) -->
+                <div class="study-face card-back" id="card-back">
+                  <div class="card-top-bar">
+                    <div class="back-title-pair">
+                      <strong id="back-word">acquire</strong>
+                      <span id="back-phonetic">/əˈkwaɪər/</span>
+                    </div>
+                    <div class="card-top-right">
+                      <span class="state-dot-pill" id="back-ribbon" data-status="unlearned"></span>
+                      <button type="button" class="circle-mini-btn" id="back-word-speak-btn" aria-label="朗读单词">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="back-scroll-area">
+                    <div class="back-block">
+                      <div class="block-label">释义</div>
+                      <p class="block-meaning" id="back-meaning"></p>
                     </div>
 
-                    <div class="example-section" id="back-example-section">
-                      <div class="example-header">
-                        <span class="section-caption">例句</span>
-                        <button type="button" class="example-speak-btn" id="back-example-speak-btn">
-                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                          </svg>
-                          <span>朗读例句</span>
-                        </button>
+                    <div class="back-block" id="back-example-section">
+                      <div class="block-label-row">
+                        <span class="block-label">例句</span>
+                        <button type="button" class="inline-audio-link" id="back-example-speak-btn">朗读例句</button>
                       </div>
-                      <p class="example-en" id="back-example-en"></p>
-                      <p class="example-zh" id="back-example-zh"></p>
+                      <p class="block-example-en" id="back-example-en"></p>
+                      <p class="block-example-zh" id="back-example-zh"></p>
                     </div>
 
-                    <div class="note-section" id="back-note-section">
-                      <button type="button" class="note-display-btn" id="back-note-display">
-                        <span class="note-display-text" id="back-note-text">+ 添加笔记</span>
+                    <div class="back-block" id="back-note-section">
+                      <div class="block-label">随手记</div>
+                      <button type="button" class="note-trigger" id="back-note-display">
+                        <span id="back-note-text">+ 添加辨析或联想笔记</span>
                       </button>
                       <div class="note-editor" id="back-note-editor" hidden>
                         <textarea
                           id="back-note-input"
-                          class="textarea-control note-textarea"
+                          class="ios-textarea note-ta"
                           rows="2"
-                          placeholder="记下易混词辨析、联想或造句"
+                          placeholder="记下易混词辨析或画面联想…"
                         ></textarea>
-                        <div class="note-editor-actions">
-                          <button type="button" class="btn btn-subtle btn-sm" id="back-note-cancel-btn">取消</button>
-                          <button type="button" class="btn btn-primary btn-sm" id="back-note-save-btn">保存笔记</button>
+                        <div class="note-editor-bar">
+                          <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="back-note-cancel-btn">取消</button>
+                          <button type="button" class="pill-btn pill-btn-ink pill-sm" id="back-note-save-btn">保存</button>
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div class="card-hint">轻触返回正面，左右滑动切换单词</div>
+                  <div class="card-bottom-hint">轻触返回正面，左右滑动切换</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Spelling Quiz Stage -->
+          <!-- Spelling Quiz Card -->
           <div class="stage-wrap" id="quiz-stage" hidden>
-            <div class="quiz-card">
-              <div class="slip-ribbon" id="quiz-ribbon" data-status="unlearned"></div>
-              <div class="card-meta-row">
-                <span class="card-index" id="quiz-index">1 / 1</span>
-                <button type="button" class="text-btn" id="quiz-hint-btn">提示线索</button>
+            <div class="quiz-surface">
+              <div class="card-top-bar">
+                <span class="mono-index" id="quiz-index">01 / 01</span>
+                <div class="card-top-right">
+                  <span class="state-dot-pill" id="quiz-ribbon" data-status="unlearned"></span>
+                  <button type="button" class="inline-audio-link" id="quiz-hint-btn">提示</button>
+                </div>
               </div>
 
-              <div class="quiz-audio-row">
-                <button type="button" class="speak-btn" id="quiz-speak-btn">
-                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <div class="quiz-audio-strip">
+                <button type="button" class="audio-pill-btn" id="quiz-speak-btn">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                     <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
                   </svg>
                   <span>听发音</span>
                 </button>
-                <button type="button" class="speak-btn speak-btn-quiet" id="quiz-slow-speak-btn">慢速 0.75×</button>
-                <button type="button" class="accent-toggle" data-accent-toggle title="切换美式或英式发音">美音</button>
+                <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="quiz-slow-speak-btn">慢速 0.75×</button>
+                <button type="button" class="accent-chip" data-accent-toggle>US</button>
               </div>
 
-              <div class="quiz-meaning" id="quiz-meaning"></div>
-              <div class="quiz-hint-box" id="quiz-hint-box" hidden></div>
+              <div class="quiz-meaning-text" id="quiz-meaning"></div>
+              <div class="quiz-hint-panel" id="quiz-hint-box" hidden></div>
 
-              <form class="quiz-form" id="quiz-form" autocomplete="off">
+              <form class="quiz-input-row" id="quiz-form" autocomplete="off">
                 <input
                   type="text"
                   id="quiz-input"
-                  class="quiz-input"
+                  class="ios-input quiz-word-input"
                   placeholder="输入听到的英文单词"
                   autocomplete="off"
                   autocorrect="off"
@@ -401,25 +378,20 @@
                   enterkeyhint="done"
                   aria-label="拼写输入框"
                 >
-                <button type="submit" class="btn btn-primary" id="quiz-submit-btn">核对拼写</button>
+                <button type="submit" class="pill-btn pill-btn-ink" id="quiz-submit-btn">核对</button>
               </form>
 
               <div class="quiz-feedback" id="quiz-feedback" hidden></div>
 
-              <div class="note-section quiz-note-section" id="quiz-note-wrap" hidden>
-                <button type="button" class="note-display-btn" id="quiz-note-display">
-                  <span class="note-display-text" id="quiz-note-text">+ 记一句拼写卡点或联想笔记</span>
+              <div class="back-block" id="quiz-note-wrap" hidden>
+                <button type="button" class="note-trigger" id="quiz-note-display">
+                  <span id="quiz-note-text">+ 记一句拼写卡点</span>
                 </button>
                 <div class="note-editor" id="quiz-note-editor" hidden>
-                  <textarea
-                    id="quiz-note-input"
-                    class="textarea-control note-textarea"
-                    rows="2"
-                    placeholder="记下易错字母或辨析"
-                  ></textarea>
-                  <div class="note-editor-actions">
-                    <button type="button" class="btn btn-subtle btn-sm" id="quiz-note-cancel-btn">取消</button>
-                    <button type="button" class="btn btn-primary btn-sm" id="quiz-note-save-btn">保存笔记</button>
+                  <textarea id="quiz-note-input" class="ios-textarea note-ta" rows="2" placeholder="记下易错字母或联想…"></textarea>
+                  <div class="note-editor-bar">
+                    <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="quiz-note-cancel-btn">取消</button>
+                    <button type="button" class="pill-btn pill-btn-ink pill-sm" id="quiz-note-save-btn">保存</button>
                   </div>
                 </div>
               </div>
@@ -427,40 +399,33 @@
           </div>
 
           <!-- Empty State -->
-          <div class="empty-stage" id="empty-stage" hidden>
-            <p class="empty-title" id="empty-title">当前筛选下暂无词卡</p>
-            <p class="empty-desc" id="empty-desc">切换回全部，或导入今日单词继续。</p>
-            <div class="empty-actions">
-              <button type="button" class="btn btn-subtle" id="empty-reset-filter-btn">查看全部</button>
-              <button type="button" class="btn btn-primary" id="empty-import-btn">导入今日单词</button>
+          <div class="empty-surface" id="empty-stage" hidden>
+            <p class="empty-title" id="empty-title">暂无词卡</p>
+            <p class="empty-desc" id="empty-desc">切换筛选或导入今日词单继续</p>
+            <div class="empty-btn-row">
+              <button type="button" class="pill-btn pill-btn-ghost" id="empty-reset-filter-btn">查看全部</button>
+              <button type="button" class="pill-btn pill-btn-ink" id="empty-import-btn">导入词单</button>
             </div>
           </div>
 
-          <!-- Study Action Dock -->
-          <div class="study-dock" id="study-dock">
-            <button type="button" class="dock-nav-btn" id="prev-word-btn" aria-label="上一个单词">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Tactile Study Action Bar -->
+          <div class="study-action-bar" id="study-dock">
+            <button type="button" class="round-nav-btn" id="prev-word-btn" aria-label="上一个">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M15 18l-6-6 6-6"></path>
               </svg>
             </button>
 
-            <button type="button" class="dock-state-btn dock-review" id="mark-review-btn">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                <path d="M3 3v5h5"></path>
-              </svg>
-              <span>需复习</span>
+            <button type="button" class="action-pill action-review" id="mark-review-btn">
+              <span>待复习</span>
             </button>
 
-            <button type="button" class="dock-state-btn dock-mastered" id="mark-mastered-btn">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="20 6 9 17 4 12"></polyline>
-              </svg>
+            <button type="button" class="action-pill action-mastered" id="mark-mastered-btn">
               <span>已掌握</span>
             </button>
 
-            <button type="button" class="dock-nav-btn" id="next-word-btn" aria-label="下一个单词">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="round-nav-btn" id="next-word-btn" aria-label="下一个">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 18l6-6-6-6"></path>
               </svg>
             </button>
@@ -468,70 +433,68 @@
 
           <p class="keyboard-hint" aria-hidden="true">
             <span><kbd>空格</kbd>翻面</span>
-            <span><kbd>←</kbd><kbd>→</kbd>切词</span>
-            <span><kbd>R</kbd>需复习</span>
+            <span><kbd>←</kbd><kbd>→</kbd>切换</span>
+            <span><kbd>R</kbd>待复习</span>
             <span><kbd>M</kbd>已掌握</span>
             <span><kbd>S</kbd>朗读</span>
           </p>
         </section>
       </main>
 
-      <!-- Context Panel (Below Main Stage <1080px, Sticky Right Column >=1080px) -->
-      <aside class="context-panel">
-        <!-- Context 1: Inbox Captured Feed -->
-        <section class="side-panel space-inbox" id="inbox-feed-panel" aria-label="收件记录">
-          <div class="panel-header">
-            <h2 class="panel-title" id="inbox-feed-title">收件记录</h2>
-            <span class="panel-count" id="inbox-feed-count">0 条</span>
+      <!-- Right Inspector / Mobile Lower Section -->
+      <aside class="inspector-column">
+        <!-- Inbox Timeline ("一件一张卡" + Vertical Time Axis) -->
+        <section class="space-inbox timeline-section" id="inbox-feed-panel" aria-label="时间轴记录">
+          <div class="section-head-row">
+            <h2 class="section-heading" id="inbox-feed-title">时间轴</h2>
+            <span class="section-count" id="inbox-feed-count">0 条</span>
           </div>
-
-          <ul class="inbox-feed-list" id="inbox-feed-list"></ul>
+          <ul class="timeline-list" id="inbox-feed-list"></ul>
         </section>
 
-        <!-- Context 2: Study Word List Overview -->
-        <section class="side-panel space-study" id="study-overview-panel" aria-label="词表">
-          <div class="panel-header">
+        <!-- Study Deck List -->
+        <section class="space-study deck-panel" id="study-overview-panel" aria-label="Study 词表">
+          <div class="section-head-row">
             <div>
-              <h2 class="panel-title">词表</h2>
-              <p class="panel-sub" id="overview-progress-text">已掌握 0 / 0</p>
+              <h2 class="section-heading">词单</h2>
+              <span class="section-sub" id="overview-progress-text">已掌握 0 / 0</span>
             </div>
-            <div class="overview-actions">
-              <button type="button" class="btn btn-subtle btn-sm" id="overview-import-btn">导入</button>
-              <button type="button" class="btn btn-subtle btn-sm" id="overview-history-btn">历史</button>
+            <div class="section-head-actions">
+              <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="overview-import-btn">导入</button>
+              <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="overview-history-btn">历史</button>
             </div>
           </div>
 
-          <div class="progress-track" aria-hidden="true">
-            <div class="progress-fill" id="overview-progress-fill" style="width: 0%"></div>
+          <div class="bento-progress-track" aria-hidden="true">
+            <div class="bento-progress-fill" id="overview-progress-fill" style="width: 0%"></div>
           </div>
 
-          <ul class="word-list" id="word-list-overview"></ul>
+          <ul class="deck-word-list" id="word-list-overview"></ul>
         </section>
       </aside>
     </div>
 
-    <!-- Mobile Bottom Tab Bar (< 768px) -->
-    <nav class="bottom-tabbar" aria-label="底部导航">
-      <button type="button" class="tabbar-btn" data-space-switch="study">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
-          <line x1="7.5" y1="8" x2="7.5" y2="16"></line>
-          <line x1="11.5" y1="9.5" x2="17" y2="9.5"></line>
-          <line x1="11.5" y1="13.5" x2="15.5" y2="13.5"></line>
-        </svg>
-        <span>学词</span>
-      </button>
+    <!-- Mobile Floating iOS 18 Glass Capsule Navigation (< 768px) -->
+    <nav class="floating-dock-wrap" aria-label="底部切换">
+      <div class="floating-pill-dock">
+        <button type="button" class="dock-pill-tab is-active" data-space-switch="inbox">
+          <span class="dock-icon-wrap">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
+              <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+            </svg>
+            <span class="dock-dot" id="tabbar-inbox-dot" hidden></span>
+          </span>
+          <span>Inbox</span>
+        </button>
 
-      <button type="button" class="tabbar-btn is-active" data-space-switch="inbox">
-        <span class="tabbar-icon-wrap">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
-            <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+        <button type="button" class="dock-pill-tab" data-space-switch="study">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
           </svg>
-          <span class="tabbar-dot" id="tabbar-inbox-dot" hidden></span>
-        </span>
-        <span>收件</span>
-      </button>
+          <span>Study</span>
+        </button>
+      </div>
     </nav>
   </div>
 
@@ -539,56 +502,55 @@
   <div class="modal-backdrop" id="import-modal" hidden role="dialog" aria-modal="true" aria-labelledby="import-modal-title">
     <div class="modal-sheet modal-sheet-lg">
       <div class="modal-header">
-        <h2 id="import-modal-title">导入每日单词</h2>
-        <button type="button" class="icon-btn" data-close-modal="import-modal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <h2 id="import-modal-title">导入 Study 词单</h2>
+        <button type="button" class="circle-mini-btn" data-close-modal="import-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
       </div>
 
       <div class="modal-body">
-        <div class="field-row-inline">
-          <label class="field-label" for="import-date-input">归属日期</label>
-          <input type="date" id="import-date-input" class="input-control input-date">
-          <div class="inline-helpers">
-            <button type="button" class="btn btn-subtle btn-sm" id="fill-sample-paste-btn">填入示例</button>
-            <button type="button" class="btn btn-subtle btn-sm" id="clear-paste-btn">清空</button>
+        <div class="modal-inline-row">
+          <label class="field-label" for="import-date-input">日期</label>
+          <input type="date" id="import-date-input" class="ios-input ios-date-input">
+          <div class="modal-inline-right">
+            <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="fill-sample-paste-btn">示例</button>
+            <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="clear-paste-btn">清空</button>
           </div>
         </div>
 
-        <label class="field-label" for="import-textarea">粘贴 Markdown 或纯文本词表</label>
         <textarea
           id="import-textarea"
-          class="textarea-control"
+          class="ios-textarea"
           rows="7"
           placeholder="1. **acquire** `/əˈkwaɪər/`&#10;   * **释义**：v. 获得，取得；学到&#10;   * **例句**：She worked hard to **acquire** a good command of English. （她努力学习以熟练掌握英语。）"
         ></textarea>
 
-        <div class="preview-header">
-          <span class="preview-title">解析预览 <strong id="preview-count">0</strong> 词</span>
-          <span class="preview-note" id="preview-warning" hidden></span>
+        <div class="preview-meta-row">
+          <span>解析预览 <strong id="preview-count">0</strong> 词</span>
+          <span class="preview-warn" id="preview-warning" hidden></span>
         </div>
 
         <div class="preview-list" id="import-preview-list">
-          <div class="preview-empty">粘贴文本后实时解析预览</div>
+          <div class="preview-empty">粘贴词表后自动解析预览</div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn btn-subtle" data-close-modal="import-modal">取消</button>
-        <button type="button" class="btn btn-primary" id="confirm-import-btn" disabled>确认导入</button>
+        <button type="button" class="pill-btn pill-btn-ghost" data-close-modal="import-modal">取消</button>
+        <button type="button" class="pill-btn pill-btn-ink" id="confirm-import-btn" disabled>确认导入</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal 2: Date History & Deck Manager -->
+  <!-- Modal 2: Date History -->
   <div class="modal-backdrop" id="history-modal" hidden role="dialog" aria-modal="true" aria-labelledby="history-modal-title">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h2 id="history-modal-title">历史日期词单</h2>
-        <button type="button" class="icon-btn" data-close-modal="history-modal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <h2 id="history-modal-title">Study 历史词单</h2>
+        <button type="button" class="circle-mini-btn" data-close-modal="history-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
@@ -597,155 +559,146 @@
         <ul class="history-list" id="history-list"></ul>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" id="history-new-import-btn">导入新词单</button>
+        <button type="button" class="pill-btn pill-btn-ink" id="history-new-import-btn">+ 导入新词单</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal 3: GitHub Gist Cloud Sync Settings -->
+  <!-- Modal 3: GitHub Gist Cloud Sync -->
   <div class="modal-backdrop" id="sync-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sync-modal-title">
     <div class="modal-sheet">
       <div class="modal-header">
         <h2 id="sync-modal-title">GitHub Gist 云同步</h2>
-        <button type="button" class="icon-btn" data-close-modal="sync-modal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <button type="button" class="circle-mini-btn" data-close-modal="sync-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
       </div>
 
       <div class="modal-body">
-        <p class="modal-intro">
-          通过私有 GitHub Gist 在 iPhone、iPad 与电脑 SEEOS 之间同步词单、笔记与收件记录。令牌仅保存在本设备本地浏览器中。
-        </p>
+        <p class="modal-hint">通过私有 GitHub Gist 在 iPhone、iPad 与电脑 SEEOS 之间同步 Study 与 Inbox 记录。令牌仅保存在本设备本地。</p>
 
-        <div class="form-group">
-          <label class="field-label" for="gist-token-input">GitHub Personal Access Token（需 gist 权限）</label>
-          <div class="input-with-action">
-            <input type="password" id="gist-token-input" class="input-control" placeholder="ghp_..." autocomplete="off">
-            <button type="button" class="btn btn-subtle btn-sm" id="toggle-token-visibility-btn">显示</button>
+        <div class="form-field">
+          <label class="field-label" for="gist-token-input">GitHub Token（需 gist 权限）</label>
+          <div class="input-action-pair">
+            <input type="password" id="gist-token-input" class="ios-input" placeholder="ghp_..." autocomplete="off">
+            <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="toggle-token-visibility-btn">显示</button>
           </div>
         </div>
 
-        <div class="form-group">
-          <div class="label-row">
-            <label class="field-label" for="gist-id-input">Gist ID（支持粘贴完整链接）</label>
-            <button type="button" class="link-btn" id="create-gist-btn">新建私有 Gist</button>
+        <div class="form-field">
+          <div class="field-label-row">
+            <label class="field-label" for="gist-id-input">Gist ID</label>
+            <button type="button" class="inline-audio-link" id="create-gist-btn">新建私有 Gist</button>
           </div>
-          <input type="text" id="gist-id-input" class="input-control" placeholder="32 位 Gist ID 或完整 URL" autocomplete="off">
+          <input type="text" id="gist-id-input" class="ios-input" placeholder="32 位 Gist ID 或完整 URL" autocomplete="off">
         </div>
 
-        <div class="form-group">
+        <div class="form-field">
           <label class="field-label" for="gist-filename-input">数据文件名</label>
-          <input type="text" id="gist-filename-input" class="input-control" value="venrin_data.json" autocomplete="off">
+          <input type="text" id="gist-filename-input" class="ios-input" value="venrin_data.json" autocomplete="off">
         </div>
 
-        <div class="sync-meta-box" id="sync-modal-status-box">
+        <div class="status-info-box">
           <span id="sync-modal-status-text">尚未配置云同步</span>
         </div>
       </div>
 
-      <div class="modal-footer modal-footer-between">
-        <button type="button" class="btn btn-ghost-danger" id="clear-gist-config-btn">清除配置</button>
-        <div class="footer-right-group">
-          <button type="button" class="btn btn-subtle" data-close-modal="sync-modal">关闭</button>
-          <button type="button" class="btn btn-primary" id="save-sync-config-btn">保存并同步</button>
+      <div class="modal-footer modal-footer-split">
+        <button type="button" class="pill-btn pill-btn-danger" id="clear-gist-config-btn">清除</button>
+        <div class="modal-footer-right">
+          <button type="button" class="pill-btn pill-btn-ghost" data-close-modal="sync-modal">关闭</button>
+          <button type="button" class="pill-btn pill-btn-ink" id="save-sync-config-btn">保存并同步</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Modal 4: Preferences & Local JSON Backup -->
+  <!-- Modal 4: Settings -->
   <div class="modal-backdrop" id="settings-modal" hidden role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
     <div class="modal-sheet">
       <div class="modal-header">
         <h2 id="settings-modal-title">设置</h2>
-        <button type="button" class="icon-btn" data-close-modal="settings-modal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <button type="button" class="circle-mini-btn" data-close-modal="settings-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
       </div>
 
       <div class="modal-body">
-        <div class="settings-section">
+        <div class="form-field">
           <div class="field-label">外观</div>
-          <div class="segmented segmented-full" id="theme-segmented">
-            <button type="button" class="segmented-btn" data-theme-choice="system">跟随系统</button>
-            <button type="button" class="segmented-btn" data-theme-choice="light">浅色</button>
-            <button type="button" class="segmented-btn" data-theme-choice="dark">深色</button>
+          <div class="ios-segmented ios-seg-full" id="theme-segmented">
+            <button type="button" class="ios-seg-btn" data-theme-choice="system">跟随系统</button>
+            <button type="button" class="ios-seg-btn" data-theme-choice="light">浅色</button>
+            <button type="button" class="ios-seg-btn" data-theme-choice="dark">深色</button>
           </div>
         </div>
 
-        <div class="settings-section">
-          <div class="field-label">默认发音</div>
-          <div class="segmented segmented-full" id="settings-accent-segmented">
-            <button type="button" class="segmented-btn" data-accent-choice="en-US">美式英语</button>
-            <button type="button" class="segmented-btn" data-accent-choice="en-GB">英式英语</button>
+        <div class="form-field">
+          <div class="field-label">Study 发音</div>
+          <div class="ios-segmented ios-seg-full" id="settings-accent-segmented">
+            <button type="button" class="ios-seg-btn" data-accent-choice="en-US">美式英语</button>
+            <button type="button" class="ios-seg-btn" data-accent-choice="en-GB">英式英语</button>
           </div>
         </div>
 
-        <div class="settings-section">
+        <div class="form-field">
           <div class="field-label">本地 JSON 备份</div>
-          <p class="settings-desc">仅包含词单与学习进度，不含任何令牌。</p>
-          <div class="backup-actions">
-            <button type="button" class="btn btn-subtle" id="export-json-btn">导出备份</button>
-            <button type="button" class="btn btn-subtle" id="import-json-btn">导入备份</button>
+          <div class="two-col-actions">
+            <button type="button" class="pill-btn pill-btn-ghost" id="export-json-btn">导出备份</button>
+            <button type="button" class="pill-btn pill-btn-ghost" id="import-json-btn">导入备份</button>
             <input type="file" id="import-json-file" accept=".json,application/json" hidden>
           </div>
         </div>
 
-        <div class="settings-section">
+        <div class="form-field">
           <div class="field-label">同步与连接</div>
-          <div class="settings-stack-actions">
-            <button type="button" class="btn btn-subtle btn-full" id="settings-open-sync-btn">GitHub Gist 云同步设置</button>
-            <button type="button" class="btn btn-subtle btn-full" id="settings-open-seeos-btn">本机直连 SEEOS 接口（选填）</button>
+          <div class="stack-actions">
+            <button type="button" class="pill-btn pill-btn-ghost" id="settings-open-sync-btn">GitHub Gist 云同步</button>
+            <button type="button" class="pill-btn pill-btn-ghost" id="settings-open-seeos-btn">本机直连 SEEOS（选填）</button>
           </div>
         </div>
       </div>
 
       <div class="modal-footer">
-        <button type="button" class="btn btn-primary" data-close-modal="settings-modal">完成</button>
+        <button type="button" class="pill-btn pill-btn-ink" data-close-modal="settings-modal">完成</button>
       </div>
     </div>
   </div>
 
-  <!-- Modal 5: Optional Direct Local SEEOS Connection -->
+  <!-- Modal 5: Optional Direct SEEOS -->
   <div class="modal-backdrop" id="seeos-modal" hidden role="dialog" aria-modal="true" aria-labelledby="seeos-modal-title">
     <div class="modal-sheet">
       <div class="modal-header">
-        <h2 id="seeos-modal-title">本机直连 SEEOS 接口</h2>
-        <button type="button" class="icon-btn" data-close-modal="seeos-modal" aria-label="关闭">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
+        <h2 id="seeos-modal-title">本机直连 SEEOS</h2>
+        <button type="button" class="circle-mini-btn" data-close-modal="seeos-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M18 6L6 18M6 6l12 12"></path>
           </svg>
         </button>
       </div>
-
       <div class="modal-body">
-        <p class="modal-intro">
-          已在手机和 iPad 配置 GitHub Gist 云同步时，收件会自动经 Gist 邮筒送达电脑 SEEOS，无需填写此项。仅在本机浏览器需要跳过 Gist 直连 `127.0.0.1:8800` 时使用。
-        </p>
-
-        <div class="form-group">
-          <label class="field-label" for="seeos-url-input">SEEOS 服务地址</label>
-          <input type="url" id="seeos-url-input" class="input-control" placeholder="http://127.0.0.1:8800" autocomplete="off">
+        <p class="modal-hint">已配置 GitHub Gist 云同步时无需填写此项，收件会自动送达本机 SEEOS。</p>
+        <div class="form-field">
+          <label class="field-label" for="seeos-url-input">服务地址</label>
+          <input type="url" id="seeos-url-input" class="ios-input" placeholder="http://127.0.0.1:8800" autocomplete="off">
         </div>
-
-        <div class="form-group">
-          <label class="field-label" for="seeos-token-input">SEEOS API Token</label>
-          <div class="input-with-action">
-            <input type="password" id="seeos-token-input" class="input-control" placeholder="输入 SEEOS Bearer Token" autocomplete="off">
-            <button type="button" class="btn btn-subtle btn-sm" id="toggle-seeos-token-btn">显示</button>
+        <div class="form-field">
+          <label class="field-label" for="seeos-token-input">API Token</label>
+          <div class="input-action-pair">
+            <input type="password" id="seeos-token-input" class="ios-input" placeholder="SEEOS Bearer Token" autocomplete="off">
+            <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="toggle-seeos-token-btn">显示</button>
           </div>
         </div>
       </div>
-
-      <div class="modal-footer modal-footer-between">
-        <button type="button" class="btn btn-ghost-danger" id="clear-seeos-config-btn">清除配置</button>
-        <div class="footer-right-group">
-          <button type="button" class="btn btn-subtle" data-close-modal="seeos-modal">关闭</button>
-          <button type="button" class="btn btn-primary" id="save-seeos-config-btn">保存</button>
+      <div class="modal-footer modal-footer-split">
+        <button type="button" class="pill-btn pill-btn-danger" id="clear-seeos-config-btn">清除</button>
+        <div class="modal-footer-right">
+          <button type="button" class="pill-btn pill-btn-ghost" data-close-modal="seeos-modal">关闭</button>
+          <button type="button" class="pill-btn pill-btn-ink" id="save-seeos-config-btn">保存</button>
         </div>
       </div>
     </div>

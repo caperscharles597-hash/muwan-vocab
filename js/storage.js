@@ -353,9 +353,6 @@ export function loadInboxDraft() {
   const defaults = {
     title: '',
     body: '',
-    category: '体会',
-    eventDate: '',
-    showTitle: false,
   };
   if (typeof localStorage === 'undefined') return defaults;
   try {
@@ -365,9 +362,6 @@ export function loadInboxDraft() {
     return {
       title: String(parsed.title || ''),
       body: String(parsed.body || ''),
-      category: ['日记', '体会', '想法'].includes(parsed.category) ? parsed.category : '体会',
-      eventDate: String(parsed.eventDate || ''),
-      showTitle: Boolean(parsed.showTitle),
     };
   } catch {
     return defaults;
@@ -386,15 +380,8 @@ export function saveInboxDraft(patch) {
   return next;
 }
 
-export function clearInboxDraft({ keepCategory = true } = {}) {
-  const current = loadInboxDraft();
-  const next = {
-    title: '',
-    body: '',
-    category: keepCategory ? current.category : '体会',
-    eventDate: '',
-    showTitle: false,
-  };
+export function clearInboxDraft() {
+  const next = { title: '', body: '' };
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(INBOX_DRAFT_KEY, JSON.stringify(next));

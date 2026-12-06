@@ -137,9 +137,7 @@ def patch_gist_payload(token: str, gist_id: str, filename: str, payload: dict) -
 
 
 def post_to_local_seeos(base_url: str, seeos_token: str, item: dict) -> dict:
-    category = item.get("category")
-    if category not in ALLOWED_CATEGORIES:
-        category = "体会"
+    category = str(item.get("category") or "").strip()[:40]
     body = {
         "title": str(item.get("title") or "").strip()[:120],
         "raw_body": str(item.get("raw_body") or "").strip()[:20000],
