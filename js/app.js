@@ -348,7 +348,7 @@ function applyTheme(themeChoice) {
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const resolved = themeChoice === 'system' ? (prefersDark ? 'dark' : 'light') : themeChoice;
   if (els.metaThemeColor) {
-    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#000000' : '#F5F5F7');
+    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#000000' : '#F5F5F5');
   }
 
   document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
