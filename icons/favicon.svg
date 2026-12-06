@@ -5,7 +5,7 @@
       <stop offset="100%" stop-color="#08111E"/>
     </linearGradient>
   </defs>
-  <rect width="128" height="128" rx="30" fill="url(#duskBg)"/>
-  <polygon points="30,36 46,36 64,82 82,36 98,36 71,98 57,98" fill="#EAE3D2"/>
-  <circle cx="64" cy="40" r="4.5" fill="#E5C29B"/>
+  <rect width="128" height="128" rx="28" fill="url(#duskBg)"/>
+  <polygon points="27,28 42,28 59,68.8 59,28 71.5,28 71.5,100 57,100" fill="#EAE3D2"/>
+  <polygon points="85,28 99.5,28 85,64 99.5,100 85,100 75,75.2 75,52.8" fill="#EAE3D2"/>
 </svg>

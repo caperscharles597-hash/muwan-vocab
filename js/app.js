@@ -51,6 +51,7 @@ const state = {
   quizWasCorrect: false,
   quizHintShown: false,
   parsedDraft: [],
+  lastFreshInboxId: null,
 };
 
 const els = {
@@ -322,6 +323,52 @@ function getCurrentWord() {
    Space, Theme & Accent
    ========================================================================== */
 
+function initSplitHeadings() {
+  document.querySelectorAll('.seeos-h1').forEach((h1) => {
+    if (h1.dataset.splitDone) return;
+    h1.dataset.splitDone = '1';
+    const fullText = (h1.textContent || '').trim();
+    if (fullText) h1.setAttribute('aria-label', fullText);
+
+    let charIdx = 0;
+    const wrapChars = (text, parent) => {
+      for (const ch of text) {
+        if (ch === ' ') {
+          parent.appendChild(document.createTextNode(' '));
+          continue;
+        }
+        const span = document.createElement('span');
+        span.className = 'sr-char';
+        span.style.setProperty('--char-i', String(charIdx++));
+        span.setAttribute('aria-hidden', 'true');
+        span.textContent = ch;
+        parent.appendChild(span);
+      }
+    };
+
+    const nodes = Array.from(h1.childNodes);
+    h1.innerHTML = '';
+    for (const node of nodes) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        wrapChars(node.textContent || '', h1);
+      } else if (node.nodeType === Node.ELEMENT_NODE) {
+        const clone = document.createElement(node.tagName.toLowerCase());
+        clone.className = node.className;
+        wrapChars(node.textContent || '', clone);
+        h1.appendChild(clone);
+      }
+    }
+  });
+}
+
+function triggerStageEntrance(space) {
+  const stageEl = document.getElementById(space === 'study' ? 'study-stage' : 'inbox-stage');
+  if (!stageEl) return;
+  stageEl.classList.remove('is-entering');
+  void stageEl.offsetWidth;
+  stageEl.classList.add('is-entering');
+}
+
 function setActiveSpace(space) {
   const normalized = space === 'study' ? 'study' : 'inbox';
   state.activeSpace = normalized;
@@ -331,6 +378,8 @@ function setActiveSpace(space) {
   document.querySelectorAll('[data-space-switch]').forEach((btn) => {
     btn.classList.toggle('is-active', btn.dataset.spaceSwitch === normalized);
   });
+
+  triggerStageEntrance(normalized);
 
   if (normalized === 'inbox') {
     autoGrowInboxTextarea();
@@ -635,7 +684,7 @@ function renderInboxFeed() {
   }
 
   const frag = document.createDocumentFragment();
-  for (const item of items) {
+  items.forEach((item, idx) => {
     const isDelivered = Boolean(item.deliveredAt);
     const inGist = isDelivered || (gistReady && !hasPendingPush);
 
@@ -659,7 +708,9 @@ function renderInboxFeed() {
     const { time, dateMini } = formatTimelineParts(item.createdAt, item.event_date);
 
     const li = document.createElement('li');
-    li.className = `timeline-item ${stateClass}`.trim();
+    const isFresh = state.lastFreshInboxId && item.id === state.lastFreshInboxId;
+    li.className = `timeline-item ${stateClass}${isFresh ? ' is-fresh' : ''}`.trim();
+    li.style.setProperty('--row-i', String(Math.min(idx, 8)));
     li.innerHTML = `
       <div class="timeline-axis" aria-hidden="true">
         <span class="timeline-time">${escapeHtml(time)}</span>
@@ -682,8 +733,9 @@ function renderInboxFeed() {
       li.classList.toggle('is-expanded');
     });
     frag.appendChild(li);
-  }
+  });
   els.inboxFeedList.appendChild(frag);
+  state.lastFreshInboxId = null;
 }
 
 function renderFlashcard(word, idx, total) {
@@ -774,9 +826,10 @@ function renderOverviewList(allWords, currentWord) {
   }
 
   const frag = document.createDocumentFragment();
-  for (const w of allWords) {
+  allWords.forEach((w, idx) => {
     const li = document.createElement('li');
     li.className = 'word-row';
+    li.style.setProperty('--row-i', String(Math.min(idx, 8)));
     if (currentWord && currentWord.id === w.id) {
       li.classList.add('is-current');
     }
@@ -826,7 +879,7 @@ function renderOverviewList(allWords, currentWord) {
     });
 
     frag.appendChild(li);
-  }
+  });
   els.wordListOverview.appendChild(frag);
 }
 
@@ -924,6 +977,7 @@ async function submitInboxCapture(e) {
       state.store.inboxOutbox = [];
     }
     state.store.inboxOutbox.push(entry);
+    state.lastFreshInboxId = entry.id;
     state.store.lastModified = Date.now();
     await saveVocabStore(state.store);
 
@@ -1037,6 +1091,14 @@ function navigateWord(delta) {
   state.currentIndex = next;
   resetCardAndQuizView();
   renderAll();
+
+  const slideTarget = state.mode === 'quiz' ? els.quizStage : els.cardScene;
+  if (slideTarget) {
+    const cls = delta > 0 ? 'is-sliding-next' : 'is-sliding-prev';
+    slideTarget.classList.remove('is-sliding-next', 'is-sliding-prev');
+    void slideTarget.offsetWidth;
+    slideTarget.classList.add(cls);
+  }
 
   if (state.mode === 'quiz') {
     const w = getCurrentWord();
@@ -1884,6 +1946,7 @@ async function init() {
     state.activeDate = active[0]?.date || getLocalDateString();
   }
 
+  initSplitHeadings();
   hydrateInboxDraftUI();
   bindEvents();
   setActiveSpace(state.settings.activeSpace || 'inbox');

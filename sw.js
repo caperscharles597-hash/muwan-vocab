@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'venrin-v3.2.0';
+const CACHE_VERSION = 'venrin-v3.3.0';
 const FONT_CACHE = 'venrin-fonts-v1';
 const APP_SHELL_ASSETS = [
   './',
