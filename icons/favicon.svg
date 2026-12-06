@@ -1,4 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect width="128" height="128" rx="30" fill="#111111"/>
-  <polygon points="30,34 46,34 64,82 82,34 98,34 71,98 57,98" fill="#FFFFFF"/>
+  <defs>
+    <linearGradient id="duskBg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0E1A2B"/>
+      <stop offset="100%" stop-color="#08111E"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#duskBg)"/>
+  <polygon points="30,36 46,36 64,82 82,36 98,36 71,98 57,98" fill="#EAE3D2"/>
+  <circle cx="64" cy="40" r="4.5" fill="#E5C29B"/>
 </svg>

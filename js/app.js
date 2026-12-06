@@ -90,6 +90,7 @@ const els = {
 
   inboxCaptureForm: document.getElementById('inbox-capture-form'),
   inboxDraftInput: document.getElementById('inbox-draft-input'),
+  inboxCharCount: document.getElementById('inbox-char-count'),
   copyDraftBtn: document.getElementById('copy-draft-btn'),
   inboxSubmitBtn: document.getElementById('inbox-submit-btn'),
   generateStudySummaryBtn: document.getElementById('generate-study-summary-btn'),
@@ -337,22 +338,20 @@ function setActiveSpace(space) {
 }
 
 function applyTheme(themeChoice) {
+  const normalized =
+    themeChoice === 'light' || themeChoice === 'system' ? themeChoice : 'dark';
   const root = document.documentElement;
-  if (themeChoice === 'light' || themeChoice === 'dark') {
-    root.setAttribute('data-theme', themeChoice);
-  } else {
-    root.removeAttribute('data-theme');
-  }
+  root.setAttribute('data-theme', normalized);
 
-  const prefersDark =
-    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const resolved = themeChoice === 'system' ? (prefersDark ? 'dark' : 'light') : themeChoice;
+  const prefersLight =
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
+  const resolved = normalized === 'system' ? (prefersLight ? 'light' : 'dark') : normalized;
   if (els.metaThemeColor) {
-    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#000000' : '#F5F5F5');
+    els.metaThemeColor.setAttribute('content', resolved === 'light' ? '#F5F2EC' : '#08111E');
   }
 
   document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.themeChoice === themeChoice);
+    btn.classList.toggle('active', btn.dataset.themeChoice === normalized);
   });
 }
 
@@ -843,9 +842,15 @@ function autoGrowInboxTextarea() {
   ta.style.height = `${next}px`;
 }
 
+function updateInboxCharCount() {
+  if (!els.inboxCharCount || !els.inboxDraftInput) return;
+  els.inboxCharCount.textContent = `${els.inboxDraftInput.value.length} 字`;
+}
+
 function hydrateInboxDraftUI() {
   const draft = state.inboxDraft;
   els.inboxDraftInput.value = draft.body || '';
+  updateInboxCharCount();
   autoGrowInboxTextarea();
 }
 
@@ -1449,6 +1454,7 @@ function bindEvents() {
   // Inbox Capture events
   els.inboxCaptureForm.addEventListener('submit', submitInboxCapture);
   els.inboxDraftInput.addEventListener('input', () => {
+    updateInboxCharCount();
     autoGrowInboxTextarea();
     persistInboxDraftFromUI();
   });
@@ -1533,14 +1539,14 @@ function bindEvents() {
   document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const choice = btn.dataset.themeChoice;
-      state.settings = saveSettings({ theme: choice });
+      state.settings = saveSettings({ seeosTheme: choice });
       applyTheme(choice);
     });
   });
 
   if (window.matchMedia) {
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (state.settings.theme === 'system') applyTheme('system');
+    window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+      if ((state.settings.seeosTheme || 'dark') === 'system') applyTheme('system');
     });
   }
 
@@ -1867,7 +1873,7 @@ function registerServiceWorker() {
 async function init() {
   initSpeechUnlock();
   requestPersistentStorage();
-  applyTheme(state.settings.theme || 'system');
+  applyTheme(state.settings.seeosTheme || 'dark');
   applyAccent(state.settings.accent || 'en-US');
 
   state.store = await loadVocabStore();

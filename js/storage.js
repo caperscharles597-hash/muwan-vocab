@@ -152,7 +152,8 @@ export async function saveVocabStore(data) {
 
 export function loadSettings() {
   const defaults = {
-    theme: 'system', // 'system' | 'light' | 'dark'
+    theme: 'system', // legacy key
+    seeosTheme: 'dark', // 'dark' | 'light' | 'system'
     accent: 'en-US', // 'en-US' | 'en-GB'
     activeDate: '',
     activeSpace: 'inbox', // 'inbox' | 'study'

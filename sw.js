@@ -1,4 +1,5 @@
-const CACHE_VERSION = 'venrin-v3.0.0';
+const CACHE_VERSION = 'venrin-v3.2.0';
+const FONT_CACHE = 'venrin-fonts-v1';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -34,7 +35,8 @@ self.addEventListener('activate', (event) => {
           .filter(
             (key) =>
               (key.startsWith('venrin-') || key.startsWith('muwan-vocab-')) &&
-              key !== CACHE_VERSION
+              key !== CACHE_VERSION &&
+              key !== FONT_CACHE
           )
           .map((key) => caches.delete(key))
       )
@@ -56,6 +58,26 @@ self.addEventListener('fetch', (event) => {
     url.hostname.endsWith('.githubusercontent.com') ||
     url.pathname.includes('/api/v1/')
   ) {
+    return;
+  }
+
+  // Cache Google Fonts CSS & woff2 subsets for offline rendering on iPhone / iPad
+  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    event.respondWith(
+      caches.open(FONT_CACHE).then((cache) =>
+        cache.match(request).then((cached) => {
+          const networkPromise = fetch(request)
+            .then((response) => {
+              if (response && (response.ok || response.type === 'opaque')) {
+                cache.put(request, response.clone());
+              }
+              return response;
+            })
+            .catch(() => cached);
+          return cached || networkPromise;
+        })
+      )
+    );
     return;
   }
 
