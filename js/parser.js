@@ -1,5 +1,5 @@
 /**
- * Fault-tolerant daily vocabulary parser for 「暮湾词笺」.
+ * Fault-tolerant daily vocabulary parser for Venrin.
  * Supports Markdown numbered/bulleted blocks, tables, and compact single-line formats.
  */
 

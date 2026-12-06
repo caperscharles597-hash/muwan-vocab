@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate crisp 4x-supersampled PNG icons and matching SVG favicon for 「暮湾词笺」.
+Generate crisp 4x-supersampled PNG icons and matching SVG favicon for Venrin.
 Outputs:
   - icons/apple-touch-icon.png (180x180, opaque — iOS renders transparency as black)
   - icons/icon-192.png (192x192)

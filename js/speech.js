@@ -201,20 +201,20 @@ export function speakText(
       }
 
       // Keep strong reference to prevent iOS Safari garbage collection mid-speech
-      window.__muwanActiveUtterance = utterance;
+      window.__venrinActiveUtterance = utterance;
 
       utterance.onstart = () => {
         onStart?.();
       };
       utterance.onend = () => {
-        if (window.__muwanActiveUtterance === utterance) {
-          window.__muwanActiveUtterance = null;
+        if (window.__venrinActiveUtterance === utterance) {
+          window.__venrinActiveUtterance = null;
         }
         onEnd?.();
       };
       utterance.onerror = (ev) => {
-        if (window.__muwanActiveUtterance === utterance) {
-          window.__muwanActiveUtterance = null;
+        if (window.__venrinActiveUtterance === utterance) {
+          window.__venrinActiveUtterance = null;
         }
         // 'canceled' / 'interrupted' happens normally when user clicks next quickly
         if (ev?.error === 'canceled' || ev?.error === 'interrupted') {

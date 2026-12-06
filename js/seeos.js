@@ -1,11 +1,13 @@
 /**
- * SEEOS Inbox delivery module for 「暮湾词笺」.
+ * SEEOS Inbox delivery module for Venrin.
  * Aligns strictly with SEEOS V2/V3 /api/v1/review-inbox contract (extra="forbid")
  * and supports offline outbox queueing when the desktop host is unreachable.
  */
 
-const SEEOS_CONFIG_KEY = 'muwan_seeos_config';
-const SEEOS_OUTBOX_KEY = 'muwan_seeos_outbox';
+const SEEOS_CONFIG_KEY = 'venrin_seeos_config';
+const LEGACY_SEEOS_CONFIG_KEY = 'muwan_seeos_config';
+const SEEOS_OUTBOX_KEY = 'venrin_seeos_outbox';
+const LEGACY_SEEOS_OUTBOX_KEY = 'muwan_seeos_outbox';
 export const SEEOS_CATEGORIES = ['体会', '日记', '想法'];
 
 /**
@@ -41,13 +43,13 @@ export function formatSeeosInboxReport(list, { extraReflection = '' } = {}) {
   const noted = words.filter((w) => String(w.note || '').trim().length > 0);
   const reflection = String(extraReflection || list?.dailyNote || '').trim();
 
-  const title = `暮湾词笺 · ${date || '每日'} 英语学习（已掌握 ${mastered.length}/${words.length}）`.slice(
+  const title = `Venrin · ${date || '每日'} 英语学习（已掌握 ${mastered.length}/${words.length}）`.slice(
     0,
     120
   );
 
   const lines = [];
-  lines.push(`【暮湾词笺 · ${date || '学习记录'} 英语学习】`);
+  lines.push(`【Venrin · ${date || '学习记录'} 英语学习】`);
   const statBits = [
     `共 ${words.length} 词`,
     `已掌握 ${mastered.length}`,
@@ -105,8 +107,12 @@ export function loadSeeosConfig() {
   };
   if (typeof localStorage === 'undefined') return defaults;
   try {
-    const raw = localStorage.getItem(SEEOS_CONFIG_KEY);
+    const raw =
+      localStorage.getItem(SEEOS_CONFIG_KEY) || localStorage.getItem(LEGACY_SEEOS_CONFIG_KEY);
     if (!raw) return defaults;
+    if (!localStorage.getItem(SEEOS_CONFIG_KEY)) {
+      localStorage.setItem(SEEOS_CONFIG_KEY, raw);
+    }
     const parsed = JSON.parse(raw);
     return {
       baseUrl: normalizeSeeosBaseUrl(parsed.baseUrl || ''),
@@ -142,6 +148,7 @@ export function clearSeeosConfig() {
   if (typeof localStorage !== 'undefined') {
     try {
       localStorage.removeItem(SEEOS_CONFIG_KEY);
+      localStorage.removeItem(LEGACY_SEEOS_CONFIG_KEY);
     } catch {
       // Ignore
     }
@@ -173,7 +180,8 @@ export function isSeeosConfigured(cfg = loadSeeosConfig()) {
 export function loadSeeosOutbox() {
   if (typeof localStorage === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(SEEOS_OUTBOX_KEY);
+    const raw =
+      localStorage.getItem(SEEOS_OUTBOX_KEY) || localStorage.getItem(LEGACY_SEEOS_OUTBOX_KEY);
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr : [];
   } catch {
@@ -244,7 +252,7 @@ export async function postToSeeosInbox(config, payload) {
     raw_body: rawBody.slice(0, 20000),
     event_date: eventDate,
     category,
-    source: '暮湾词笺',
+    source: 'Venrin',
     status: 'pending',
   };
 

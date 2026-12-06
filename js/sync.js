@@ -1,10 +1,11 @@
 /**
- * GitHub Gist cross-device sync & timestamp CRDT merge engine for 「暮湾词笺」.
- * Guarantees iPhone & iPad never overwrite each other's daily lists or mastery status.
+ * GitHub Gist cross-device sync & timestamp CRDT merge engine for Venrin.
+ * Guarantees iPhone & iPad never overwrite each other's daily lists, notes, or mastery status.
  */
 
 const GITHUB_API_BASE = 'https://api.github.com/gists';
-export const DEFAULT_GIST_FILENAME = 'muwan_vocab_data.json';
+export const DEFAULT_GIST_FILENAME = 'venrin_data.json';
+const LEGACY_GIST_FILENAME = 'muwan_vocab_data.json';
 
 /**
  * Extract a bare Gist ID from either a raw hex ID or a full GitHub Gist URL.
@@ -74,7 +75,7 @@ export function buildSyncPayload(data) {
 
   return {
     schemaVersion: 2,
-    app: 'muwan-vocab',
+    app: 'venrin',
     lastModified: Number(data?.lastModified) || Date.now(),
     lists,
     inboxOutbox,
@@ -304,7 +305,7 @@ export function mergeVocabData(localData, remoteData) {
 
   const merged = {
     schemaVersion: 2,
-    app: 'muwan-vocab',
+    app: 'venrin',
     lastModified: Math.max(
       Number(localData?.lastModified) || 0,
       Number(remoteData?.lastModified) || 0,
@@ -480,7 +481,9 @@ export class SyncManager {
     }
 
     const gist = await res.json();
-    const file = gist?.files?.[filename];
+    const file =
+      gist?.files?.[filename] ||
+      (filename === DEFAULT_GIST_FILENAME ? gist?.files?.[LEGACY_GIST_FILENAME] : null);
     if (!file) {
       return { remoteData: null, fileExisted: false };
     }
@@ -557,7 +560,7 @@ export class SyncManager {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        description: '暮湾词笺 (Muwan Vocab) 跨设备单词同步数据',
+        description: 'Venrin 跨设备学习与 Inbox 同步数据',
         public: false,
         files: {
           [cleanName]: {

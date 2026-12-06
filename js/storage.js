@@ -7,21 +7,25 @@ import { getLocalDateString } from './parser.js';
  * plus local-only Gist config and JSON backup export/import.
  */
 
-const STORE_KEY = 'muwan_vocab_store_v2';
-const SETTINGS_KEY = 'muwan_settings_v2';
-const GIST_CONFIG_KEY = 'muwan_gist_config';
+const STORE_KEY = 'venrin_store_v2';
+const LEGACY_STORE_KEY = 'muwan_vocab_store_v2';
+const SETTINGS_KEY = 'venrin_settings_v2';
+const LEGACY_SETTINGS_KEY = 'muwan_settings_v2';
+const GIST_CONFIG_KEY = 'venrin_gist_config';
+const LEGACY_GIST_CONFIG_KEY = 'muwan_gist_config';
 
-const IDB_NAME = 'muwan_vocab_db';
+const IDB_NAME = 'venrin_db';
+const LEGACY_IDB_NAME = 'muwan_vocab_db';
 const IDB_STORE = 'kv';
 const IDB_VERSION = 1;
 
-function openIdb() {
+function openIdb(dbName = IDB_NAME) {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       resolve(null);
       return;
     }
-    const req = indexedDB.open(IDB_NAME, IDB_VERSION);
+    const req = indexedDB.open(dbName, IDB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(IDB_STORE)) {
@@ -33,9 +37,9 @@ function openIdb() {
   });
 }
 
-async function idbGet(key) {
+async function idbGet(key, dbName = IDB_NAME) {
   try {
-    const db = await openIdb();
+    const db = await openIdb(dbName);
     if (!db) return null;
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(IDB_STORE, 'readonly');
@@ -79,13 +83,24 @@ export function requestPersistentStorage() {
 export async function loadVocabStore() {
   let lsData = null;
   try {
-    const raw = localStorage.getItem(STORE_KEY);
-    if (raw) lsData = JSON.parse(raw);
+    const raw = localStorage.getItem(STORE_KEY) || localStorage.getItem(LEGACY_STORE_KEY);
+    if (raw) {
+      lsData = JSON.parse(raw);
+      if (!localStorage.getItem(STORE_KEY)) {
+        localStorage.setItem(STORE_KEY, raw);
+      }
+    }
   } catch {
     lsData = null;
   }
 
-  const idbData = await idbGet(STORE_KEY);
+  let idbData = await idbGet(STORE_KEY, IDB_NAME);
+  if (!idbData) {
+    idbData = await idbGet(LEGACY_STORE_KEY, LEGACY_IDB_NAME);
+    if (idbData) {
+      idbSet(STORE_KEY, idbData);
+    }
+  }
 
   if (lsData && idbData) {
     const { merged, localChanged } = mergeVocabData(lsData, idbData);
@@ -118,7 +133,7 @@ export async function loadVocabStore() {
 export async function saveVocabStore(data) {
   const payload = {
     schemaVersion: 2,
-    app: 'muwan-vocab',
+    app: 'venrin',
     lastModified: Number(data?.lastModified) || Date.now(),
     lists: data?.lists || {},
     inboxOutbox: Array.isArray(data?.inboxOutbox) ? data.inboxOutbox : [],
@@ -142,8 +157,11 @@ export function loadSettings() {
     pendingSync: false,
   };
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
+    const raw = localStorage.getItem(SETTINGS_KEY) || localStorage.getItem(LEGACY_SETTINGS_KEY);
     if (!raw) return defaults;
+    if (!localStorage.getItem(SETTINGS_KEY)) {
+      localStorage.setItem(SETTINGS_KEY, raw);
+    }
     return { ...defaults, ...JSON.parse(raw) };
   } catch {
     return defaults;
@@ -170,8 +188,11 @@ export function loadGistConfig() {
     filename: DEFAULT_GIST_FILENAME,
   };
   try {
-    const raw = localStorage.getItem(GIST_CONFIG_KEY);
+    const raw = localStorage.getItem(GIST_CONFIG_KEY) || localStorage.getItem(LEGACY_GIST_CONFIG_KEY);
     if (!raw) return defaults;
+    if (!localStorage.getItem(GIST_CONFIG_KEY)) {
+      localStorage.setItem(GIST_CONFIG_KEY, raw);
+    }
     const parsed = JSON.parse(raw);
     return {
       token: String(parsed.token || ''),
@@ -200,6 +221,7 @@ export function saveGistConfig(config) {
 export function clearGistConfig() {
   try {
     localStorage.removeItem(GIST_CONFIG_KEY);
+    localStorage.removeItem(LEGACY_GIST_CONFIG_KEY);
   } catch {
     // Ignore
   }
@@ -210,11 +232,11 @@ export function clearGistConfig() {
  */
 export async function exportBackupFile(data) {
   const dateStr = getLocalDateString();
-  const filename = `muwan_vocab_backup_${dateStr}.json`;
+  const filename = `venrin_backup_${dateStr}.json`;
   const content = JSON.stringify(
     {
       schemaVersion: 2,
-      app: 'muwan-vocab',
+      app: 'venrin',
       exportedAt: Date.now(),
       lastModified: data.lastModified || Date.now(),
       lists: data.lists || {},
@@ -235,7 +257,7 @@ export async function exportBackupFile(data) {
       const file = new File([blob], filename, { type: 'application/json' });
       if (navigator.canShare({ files: [file] })) {
         await navigator.share({
-          title: '暮湾词笺 JSON 备份',
+          title: 'Venrin JSON 备份',
           files: [file],
         });
         return { shared: true, filename };
@@ -288,7 +310,7 @@ export function parseAndMergeBackupJson(jsonText, currentStore) {
     const now = Date.now();
     const wrapped = {
       schemaVersion: 2,
-      app: 'muwan-vocab',
+      app: 'venrin',
       lastModified: now,
       lists: {
         [today]: {
@@ -318,5 +340,5 @@ export function parseAndMergeBackupJson(jsonText, currentStore) {
     return merged;
   }
 
-  throw new Error('未识别的备份文件结构，请选择「暮湾词笺」导出的 JSON 文件');
+  throw new Error('未识别的备份文件结构，请选择 Venrin 导出的 JSON 文件');
 }

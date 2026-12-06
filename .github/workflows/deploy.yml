@@ -1,4 +1,4 @@
-name: Deploy 暮湾词笺 to GitHub Pages
+name: Deploy Venrin to GitHub Pages
 
 on:
   push:

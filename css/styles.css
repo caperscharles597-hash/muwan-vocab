@@ -1,5 +1,5 @@
 /* ==========================================================================
-   暮湾词笺 (Muwan Vocab) — Twilight Cove & Cotton Word Slip Design System
+   Venrin — Personal Vocabulary & Inbox PWA Design System
    Tailored for iPhone & iPad PWA (Safe Areas, Touch Targets, Offline Fonts)
    ========================================================================== */
 
@@ -220,10 +220,10 @@ textarea:focus-visible,
 
 .brand-title {
   margin: 0;
-  font-family: var(--font-serif-cn);
-  font-size: 1.05rem;
+  font-family: var(--font-serif-en);
+  font-size: 1.12rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: -0.01em;
   line-height: 1.2;
   color: var(--ink-primary);
 }

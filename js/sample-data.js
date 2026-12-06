@@ -74,7 +74,7 @@ export function createSampleStore() {
 
   return {
     schemaVersion: 2,
-    app: 'muwan-vocab',
+    app: 'venrin',
     lastModified: now,
     lists: {
       [sampleDate]: {

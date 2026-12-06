@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """
-Local background bridge: Private GitHub Gist (muwan_vocab_data.json) -> local SEEOS Inbox.
+Local background bridge: Private GitHub Gist (venrin_data.json / legacy muwan_vocab_data.json)
+-> local SEEOS Inbox.
 - Zero third-party dependencies (Python 3 stdlib only).
 - Zero Tailscale, zero Muse relay: polls the user's private Gist for undelivered
   `inboxOutbox` entries and posts them straight into http://127.0.0.1:8800/api/v1/review-inbox.
+- Backward-compatible with legacy ~/.config/muwan-vocab/bridge.env.
 - Strictly never prints or logs any API tokens.
 """
 
@@ -17,12 +19,16 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-CONFIG_DIR = Path.home() / ".config" / "muwan-vocab"
+CONFIG_DIR = Path.home() / ".config" / "venrin"
+LEGACY_CONFIG_DIR = Path.home() / ".config" / "muwan-vocab"
 BRIDGE_ENV_PATH = CONFIG_DIR / "bridge.env"
+LEGACY_BRIDGE_ENV_PATH = LEGACY_CONFIG_DIR / "bridge.env"
 DELIVERED_LEDGER_PATH = CONFIG_DIR / "delivered_ids.json"
+LEGACY_DELIVERED_LEDGER_PATH = LEGACY_CONFIG_DIR / "delivered_ids.json"
 SEEOS_ENV_PATH = Path.home() / ".local" / "share" / "seeos-web" / ".env"
 
-DEFAULT_GIST_FILENAME = "muwan_vocab_data.json"
+DEFAULT_GIST_FILENAME = "venrin_data.json"
+LEGACY_GIST_FILENAME = "muwan_vocab_data.json"
 DEFAULT_SEEOS_BASE_URL = "http://127.0.0.1:8800"
 ALLOWED_CATEGORIES = {"体会", "日记", "想法"}
 
@@ -46,13 +52,16 @@ def parse_env_file(path: Path) -> dict[str, str]:
 
 
 def load_ledger() -> dict[str, dict]:
-    if not DELIVERED_LEDGER_PATH.exists():
-        return {}
-    try:
-        data = json.loads(DELIVERED_LEDGER_PATH.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+    merged: dict[str, dict] = {}
+    for p in (LEGACY_DELIVERED_LEDGER_PATH, DELIVERED_LEDGER_PATH):
+        if p.exists():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    merged.update(data)
+            except Exception:
+                pass
+    return merged
 
 
 def save_ledger(ledger: dict[str, dict]) -> None:
@@ -70,29 +79,39 @@ def http_json(url: str, *, method: str = "GET", headers: dict[str, str], body: d
         return json.loads(raw) if raw.strip() else {}
 
 
-def fetch_gist_payload(token: str, gist_id: str, filename: str) -> dict | None:
+def fetch_gist_payload(token: str, gist_id: str, preferred_filename: str) -> tuple[dict | None, str]:
     url = f"https://api.github.com/gists/{gist_id}?_t={int(time.time() * 1000)}"
     headers = {
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
-        "User-Agent": "muwan-vocab-seeos-bridge/1.0",
+        "User-Agent": "venrin-seeos-bridge/2.0",
     }
     gist = http_json(url, headers=headers)
-    file_obj = (gist.get("files") or {}).get(filename)
+    files = gist.get("files") or {}
+
+    resolved_name = preferred_filename
+    file_obj = files.get(preferred_filename)
     if not file_obj:
-        return None
+        for candidate in (DEFAULT_GIST_FILENAME, LEGACY_GIST_FILENAME):
+            if candidate in files:
+                resolved_name = candidate
+                file_obj = files[candidate]
+                break
+    if not file_obj:
+        return None, resolved_name
+
     content = file_obj.get("content") or ""
     if file_obj.get("truncated") and file_obj.get("raw_url"):
         raw_req = urllib.request.Request(
             f"{file_obj['raw_url']}?_t={int(time.time() * 1000)}",
-            headers={"User-Agent": "muwan-vocab-seeos-bridge/1.0"},
+            headers={"User-Agent": "venrin-seeos-bridge/2.0"},
         )
         with urllib.request.urlopen(raw_req, timeout=20) as resp:
             content = resp.read().decode("utf-8")
     if not content.strip():
-        return None
+        return None, resolved_name
     parsed = json.loads(content)
-    return parsed if isinstance(parsed, dict) else None
+    return (parsed if isinstance(parsed, dict) else None), resolved_name
 
 
 def patch_gist_payload(token: str, gist_id: str, filename: str, payload: dict) -> None:
@@ -101,7 +120,7 @@ def patch_gist_payload(token: str, gist_id: str, filename: str, payload: dict) -
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
         "Content-Type": "application/json",
-        "User-Agent": "muwan-vocab-seeos-bridge/1.0",
+        "User-Agent": "venrin-seeos-bridge/2.0",
     }
     http_json(
         url,
@@ -126,7 +145,7 @@ def post_to_local_seeos(base_url: str, seeos_token: str, item: dict) -> dict:
         "raw_body": str(item.get("raw_body") or "").strip()[:20000],
         "event_date": str(item.get("event_date") or "").strip(),
         "category": category,
-        "source": "暮湾词笺",
+        "source": "Venrin",
         "status": "pending",
     }
     headers = {
@@ -137,14 +156,32 @@ def post_to_local_seeos(base_url: str, seeos_token: str, item: dict) -> dict:
 
 
 def run_once() -> int:
-    bridge_env = parse_env_file(BRIDGE_ENV_PATH)
-    gh_token = os.environ.get("MUWAN_GITHUB_TOKEN") or bridge_env.get("MUWAN_GITHUB_TOKEN", "")
-    gist_id = os.environ.get("MUWAN_GIST_ID") or bridge_env.get("MUWAN_GIST_ID", "")
-    filename = os.environ.get("MUWAN_GIST_FILENAME") or bridge_env.get("MUWAN_GIST_FILENAME") or DEFAULT_GIST_FILENAME
+    bridge_env = parse_env_file(LEGACY_BRIDGE_ENV_PATH)
+    bridge_env.update(parse_env_file(BRIDGE_ENV_PATH))
+
+    gh_token = (
+        os.environ.get("VENRIN_GITHUB_TOKEN")
+        or os.environ.get("MUWAN_GITHUB_TOKEN")
+        or bridge_env.get("VENRIN_GITHUB_TOKEN")
+        or bridge_env.get("MUWAN_GITHUB_TOKEN", "")
+    )
+    gist_id = (
+        os.environ.get("VENRIN_GIST_ID")
+        or os.environ.get("MUWAN_GIST_ID")
+        or bridge_env.get("VENRIN_GIST_ID")
+        or bridge_env.get("MUWAN_GIST_ID", "")
+    )
+    filename = (
+        os.environ.get("VENRIN_GIST_FILENAME")
+        or os.environ.get("MUWAN_GIST_FILENAME")
+        or bridge_env.get("VENRIN_GIST_FILENAME")
+        or bridge_env.get("MUWAN_GIST_FILENAME")
+        or DEFAULT_GIST_FILENAME
+    )
     seeos_base = os.environ.get("SEEOS_BASE_URL") or bridge_env.get("SEEOS_BASE_URL") or DEFAULT_SEEOS_BASE_URL
 
     if not gh_token or not gist_id:
-        print("Bridge not configured: missing MUWAN_GITHUB_TOKEN or MUWAN_GIST_ID in ~/.config/muwan-vocab/bridge.env", file=sys.stderr)
+        print("Bridge not configured: missing VENRIN_GITHUB_TOKEN or VENRIN_GIST_ID in ~/.config/venrin/bridge.env", file=sys.stderr)
         return 1
 
     seeos_env = parse_env_file(SEEOS_ENV_PATH)
@@ -153,7 +190,7 @@ def run_once() -> int:
         print("SEEOS_API_TOKEN not found in /home/kk/.local/share/seeos-web/.env", file=sys.stderr)
         return 1
 
-    payload = fetch_gist_payload(gh_token, gist_id, filename)
+    payload, active_filename = fetch_gist_payload(gh_token, gist_id, filename)
     if not payload:
         return 0
 
@@ -196,7 +233,8 @@ def run_once() -> int:
         return 0
 
     # Re-fetch latest Gist before PATCH so concurrent word list changes on iPhone/iPad are preserved
-    latest = fetch_gist_payload(gh_token, gist_id, filename) or payload
+    latest, active_filename = fetch_gist_payload(gh_token, gist_id, active_filename)
+    latest = latest or payload
     latest_outbox = latest.get("inboxOutbox")
     if isinstance(latest_outbox, list):
         max_ts = int(latest.get("lastModified") or 0)
@@ -209,7 +247,7 @@ def run_once() -> int:
                     entry["seeosItemId"] = rec["seeosItemId"]
                 max_ts = max(max_ts, int(rec["deliveredAt"]))
         latest["lastModified"] = max_ts
-        patch_gist_payload(gh_token, gist_id, filename, latest)
+        patch_gist_payload(gh_token, gist_id, active_filename, latest)
 
     return 0
 

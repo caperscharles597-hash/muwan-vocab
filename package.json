@@ -1,7 +1,7 @@
 {
-  "name": "muwan-vocab",
-  "version": "1.0.0",
-  "description": "暮湾词笺 — 适配 iPhone 与 iPad 的离线英语单词学习 PWA，支持每日 Markdown 一键导入与 GitHub Gist 跨设备自动同步",
+  "name": "venrin",
+  "version": "2.0.0",
+  "description": "Venrin — 适配 iPhone 与 iPad 的个人英语学习与 SEEOS Inbox 随手记录 PWA，支持离线使用与 GitHub Gist 跨设备自动同步",
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",

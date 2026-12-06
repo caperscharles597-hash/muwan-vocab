@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'muwan-vocab-v1.2.0';
+const CACHE_VERSION = 'venrin-v2.0.0';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -31,7 +31,11 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key.startsWith('muwan-vocab-') && key !== CACHE_VERSION)
+          .filter(
+            (key) =>
+              (key.startsWith('venrin-') || key.startsWith('muwan-vocab-')) &&
+              key !== CACHE_VERSION
+          )
           .map((key) => caches.delete(key))
       )
     )

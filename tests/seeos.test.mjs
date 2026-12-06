@@ -46,7 +46,8 @@ test('formatSeeosInboxReport compiles mastery stats, word notes, review words, a
 
   const report = formatSeeosInboxReport(list);
   assert.equal(report.event_date, '2026-12-05');
-  assert.equal(report.title, '暮湾词笺 · 2026-12-05 英语学习（已掌握 2/3）');
+  assert.equal(report.title, 'Venrin · 2026-12-05 英语学习（已掌握 2/3）');
+  assert.match(report.raw_body, /【Venrin · 2026-12-05 英语学习】/);
   assert.match(report.raw_body, /共 3 词｜已掌握 2｜需复习 1/);
   assert.match(report.raw_body, /▸ 词笺笔记与辨析：/);
   assert.match(report.raw_body, /acquire（\/əˈkwaɪər\/，v\. 获得，取得；学到）：常搭配 acquire a good command of/);

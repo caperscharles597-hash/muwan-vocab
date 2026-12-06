@@ -1,7 +1,7 @@
 {
-  "name": "暮湾词笺",
-  "short_name": "暮湾词笺",
-  "description": "温润克制的英语单词学习词笺，支持每日 Markdown 导入、3D 词卡、拼写测验与 GitHub Gist 跨设备同步。",
+  "name": "Venrin",
+  "short_name": "Venrin",
+  "description": "Venrin — 适配 iPhone 与 iPad 的英语学习与 Inbox 随手记录 PWA，支持离线使用、词笺笔记与 GitHub Gist 跨设备同步。",
   "lang": "zh-CN",
   "start_url": "./",
   "scope": "./",

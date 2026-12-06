@@ -29,7 +29,7 @@ import {
 } from './seeos.js';
 
 /**
- * Main UI controller for 「暮湾词笺」.
+ * Main UI controller for Venrin.
  */
 
 const state = {

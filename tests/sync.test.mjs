@@ -9,7 +9,7 @@ test('extractGistId handles raw hex IDs and full GitHub Gist URLs', () => {
     'a1b2c3d4e5f60718293a'
   );
   assert.equal(
-    extractGistId('https://gist.github.com/a1b2c3d4e5f60718293a#file-muwan_vocab_data-json'),
+    extractGistId('https://gist.github.com/a1b2c3d4e5f60718293a#file-venrin_data-json'),
     'a1b2c3d4e5f60718293a'
   );
 });
@@ -320,7 +320,7 @@ test('merges inboxOutbox monotonically so deliveredAt from PC bridge never rever
     inboxOutbox: [
       {
         id: 'inbox_1',
-        title: '暮湾词笺 · 2026-12-05 英语学习',
+        title: 'Venrin · 2026-12-05 英语学习',
         raw_body: '进度与笔记正文',
         event_date: '2026-12-05',
         category: '体会',
@@ -330,7 +330,7 @@ test('merges inboxOutbox monotonically so deliveredAt from PC bridge never rever
       },
       {
         id: 'inbox_2',
-        title: '暮湾词笺 · 2026-12-06 英语学习',
+        title: 'Venrin · 2026-12-06 英语学习',
         raw_body: '新的一条待投递',
         event_date: '2026-12-06',
         category: '日记',
@@ -348,7 +348,7 @@ test('merges inboxOutbox monotonically so deliveredAt from PC bridge never rever
     inboxOutbox: [
       {
         id: 'inbox_1',
-        title: '暮湾词笺 · 2026-12-05 英语学习',
+        title: 'Venrin · 2026-12-05 英语学习',
         raw_body: '进度与笔记正文',
         event_date: '2026-12-05',
         category: '体会',

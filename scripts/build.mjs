@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency build & asset validator for 「暮湾词笺」.
+ * Zero-dependency build & asset validator for Venrin.
  * - Copies all static PWA files into dist/
  * - Stamps a deterministic build cache hash into dist/sw.js
  * - Validates manifest.json and verifies all precached assets exist with non-zero bytes
@@ -75,7 +75,7 @@ function main() {
   const swSource = fs.readFileSync(swPath, 'utf8');
   const stampedSw = swSource.replace(
     /const CACHE_VERSION = '[^']+';/,
-    `const CACHE_VERSION = 'muwan-vocab-${buildHash}';`
+    `const CACHE_VERSION = 'venrin-${buildHash}';`
   );
   fs.writeFileSync(swPath, stampedSw, 'utf8');
 
@@ -103,7 +103,7 @@ function main() {
     }
   }
 
-  console.log(`Build succeeded -> dist/ (cache hash: muwan-vocab-${buildHash}, ${declaredAssets.length} precached entries verified)`);
+  console.log(`Build succeeded -> dist/ (cache hash: venrin-${buildHash}, ${declaredAssets.length} precached entries verified)`);
 }
 
 main();
