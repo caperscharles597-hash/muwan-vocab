@@ -78,3 +78,31 @@ test('formatSeeosInboxReport omits empty sections cleanly', () => {
   assert.doesNotMatch(report.raw_body, /▸ 已掌握词汇/);
   assert.doesNotMatch(report.raw_body, /▸ 今日学词体会/);
 });
+
+
+import { createInboxOutboxEntry } from '../js/seeos.js';
+
+test('createInboxOutboxEntry enforces SEEOS contract limits and defaults', () => {
+  const longTitle = 'A'.repeat(160);
+  const entry = createInboxOutboxEntry({
+    title: longTitle,
+    raw_body: '  今天散步时想清楚了一件事  ',
+    event_date: '2026-12-06',
+    category: '想法',
+  });
+
+  assert.ok(entry.id.startsWith('inbox_'));
+  assert.equal(entry.title.length, 120);
+  assert.equal(entry.raw_body, '今天散步时想清楚了一件事');
+  assert.equal(entry.event_date, '2026-12-06');
+  assert.equal(entry.category, '想法');
+  assert.equal(entry.deliveredAt, null);
+  assert.equal(entry.seeosItemId, null);
+
+  const fallbackCat = createInboxOutboxEntry({
+    raw_body: '测试默认分类',
+    event_date: '2026-12-06',
+    category: 'invalid',
+  });
+  assert.equal(fallbackCat.category, '体会');
+});

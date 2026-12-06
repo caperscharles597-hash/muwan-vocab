@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'venrin-v2.0.0';
+const CACHE_VERSION = 'venrin-v2.1.0';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',

@@ -13,6 +13,7 @@ const SETTINGS_KEY = 'venrin_settings_v2';
 const LEGACY_SETTINGS_KEY = 'muwan_settings_v2';
 const GIST_CONFIG_KEY = 'venrin_gist_config';
 const LEGACY_GIST_CONFIG_KEY = 'muwan_gist_config';
+const INBOX_DRAFT_KEY = 'venrin_inbox_draft_v2';
 
 const IDB_NAME = 'venrin_db';
 const LEGACY_IDB_NAME = 'muwan_vocab_db';
@@ -154,6 +155,7 @@ export function loadSettings() {
     theme: 'system', // 'system' | 'light' | 'dark'
     accent: 'en-US', // 'en-US' | 'en-GB'
     activeDate: '',
+    activeSpace: 'inbox', // 'inbox' | 'study'
     pendingSync: false,
   };
   try {
@@ -341,4 +343,64 @@ export function parseAndMergeBackupJson(jsonText, currentStore) {
   }
 
   throw new Error('未识别的备份文件结构，请选择 Venrin 导出的 JSON 文件');
+}
+
+
+/**
+ * Persist live Inbox capture draft in localStorage so closing the app mid-thought never loses text.
+ */
+export function loadInboxDraft() {
+  const defaults = {
+    title: '',
+    body: '',
+    category: '体会',
+    eventDate: '',
+    showTitle: false,
+  };
+  if (typeof localStorage === 'undefined') return defaults;
+  try {
+    const raw = localStorage.getItem(INBOX_DRAFT_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      title: String(parsed.title || ''),
+      body: String(parsed.body || ''),
+      category: ['日记', '体会', '想法'].includes(parsed.category) ? parsed.category : '体会',
+      eventDate: String(parsed.eventDate || ''),
+      showTitle: Boolean(parsed.showTitle),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveInboxDraft(patch) {
+  const next = { ...loadInboxDraft(), ...patch };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(INBOX_DRAFT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return next;
+}
+
+export function clearInboxDraft({ keepCategory = true } = {}) {
+  const current = loadInboxDraft();
+  const next = {
+    title: '',
+    body: '',
+    category: keepCategory ? current.category : '体会',
+    eventDate: '',
+    showTitle: false,
+  };
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(INBOX_DRAFT_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore
+    }
+  }
+  return next;
 }

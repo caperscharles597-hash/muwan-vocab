@@ -3,13 +3,16 @@ import { SAMPLE_PASTE_TEXT } from './sample-data.js';
 import { initSpeechUnlock, speakText, stopSpeaking } from './speech.js';
 import {
   clearGistConfig,
+  clearInboxDraft,
   exportBackupFile,
   loadGistConfig,
+  loadInboxDraft,
   loadSettings,
   loadVocabStore,
   parseAndMergeBackupJson,
   requestPersistentStorage,
   saveGistConfig,
+  saveInboxDraft,
   saveSettings,
   saveVocabStore,
 } from './storage.js';
@@ -17,27 +20,28 @@ import { DEFAULT_GIST_FILENAME, extractGistId, SyncManager } from './sync.js';
 import {
   clearSeeosConfig,
   createInboxOutboxEntry,
-  enqueueSeeosPayload,
   flushSeeosOutbox,
   formatSeeosInboxReport,
   isSeeosConfigured,
   loadSeeosConfig,
-  loadSeeosOutbox,
   normalizeSeeosBaseUrl,
   postToSeeosInbox,
   saveSeeosConfig,
 } from './seeos.js';
 
 /**
- * Main UI controller for Venrin.
+ * Main UI controller for Venrin (Inbox Capture + Study Catalog).
  */
+
+const WEEKDAYS_ZH = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
 const state = {
   store: null,
   settings: loadSettings(),
   gistConfig: loadGistConfig(),
   seeosConfig: loadSeeosConfig(),
-  seeosCategory: loadSeeosConfig().defaultCategory || '体会',
+  inboxDraft: loadInboxDraft(),
+  activeSpace: 'inbox', // 'inbox' | 'study'
   activeDate: '',
   mode: 'flashcard', // 'flashcard' | 'quiz'
   filter: 'all', // 'all' | 'review' | 'mastered'
@@ -51,15 +55,53 @@ const state = {
 
 const els = {
   metaThemeColor: document.getElementById('meta-theme-color'),
+  mobileInboxDate: document.getElementById('mobile-inbox-date'),
+  desktopInboxDate: document.getElementById('desktop-inbox-date'),
   activeDateLabel: document.getElementById('active-date-label'),
-  openHistoryBtn: document.getElementById('open-history-btn'),
-  overviewHistoryBtn: document.getElementById('overview-history-btn'),
-  syncStatusBtn: document.getElementById('sync-status-btn'),
-  syncStatusIcon: document.getElementById('sync-status-icon'),
-  syncStatusLabel: document.getElementById('sync-status-label'),
-  headerImportBtn: document.getElementById('header-import-btn'),
-  openSettingsBtn: document.getElementById('open-settings-btn'),
+  desktopDateLabel: document.getElementById('desktop-date-label'),
 
+  openHistoryBtn: document.getElementById('open-history-btn'),
+  desktopHistoryBtn: document.getElementById('desktop-history-btn'),
+  overviewHistoryBtn: document.getElementById('overview-history-btn'),
+  railAllHistoryBtn: document.getElementById('rail-all-history-btn'),
+
+  syncStatusBtn: document.getElementById('sync-status-btn'),
+  syncStatusLabel: document.getElementById('sync-status-label'),
+  railSyncBtn: document.getElementById('rail-sync-btn'),
+  railSyncLabel: document.getElementById('rail-sync-label'),
+
+  openSettingsBtn: document.getElementById('open-settings-btn'),
+  railSettingsBtn: document.getElementById('rail-settings-btn'),
+
+  railInboxCount: document.getElementById('rail-inbox-count'),
+  railStudyCount: document.getElementById('rail-study-count'),
+  railDateList: document.getElementById('rail-date-list'),
+  railImportBtn: document.getElementById('rail-import-btn'),
+  tabbarInboxDot: document.getElementById('tabbar-inbox-dot'),
+
+  // Inbox Capture & Feed
+  inboxCaptureForm: document.getElementById('inbox-capture-form'),
+  inboxTitleRow: document.getElementById('inbox-title-row'),
+  inboxTitleInput: document.getElementById('inbox-title-input'),
+  inboxDraftInput: document.getElementById('inbox-draft-input'),
+  inboxDateInput: document.getElementById('inbox-date-input'),
+  toggleInboxTitleBtn: document.getElementById('toggle-inbox-title-btn'),
+  inboxMoreBtn: document.getElementById('inbox-more-btn'),
+  inboxMoreMenu: document.getElementById('inbox-more-menu'),
+  moreFillSummaryBtn: document.getElementById('more-fill-summary-btn'),
+  moreCopyDraftBtn: document.getElementById('more-copy-draft-btn'),
+  moreDirectSeeosBtn: document.getElementById('more-direct-seeos-btn'),
+  inboxSubmitBtn: document.getElementById('inbox-submit-btn'),
+  generateStudySummaryBtn: document.getElementById('generate-study-summary-btn'),
+  summaryBridgeMeta: document.getElementById('summary-bridge-meta'),
+  studyToInboxBtn: document.getElementById('study-to-inbox-btn'),
+  inboxFeedTitle: document.getElementById('inbox-feed-title'),
+  inboxFeedCount: document.getElementById('inbox-feed-count'),
+  inboxFeedList: document.getElementById('inbox-feed-list'),
+
+  // Study
+  headerImportBtn: document.getElementById('header-import-btn'),
+  overviewImportBtn: document.getElementById('overview-import-btn'),
   todayImportBanner: document.getElementById('today-import-banner'),
   todayBannerTitle: document.getElementById('today-banner-title'),
   bannerImportBtn: document.getElementById('banner-import-btn'),
@@ -164,27 +206,13 @@ const els = {
   settingsOpenSyncBtn: document.getElementById('settings-open-sync-btn'),
   settingsOpenSeeosBtn: document.getElementById('settings-open-seeos-btn'),
 
-  // SEEOS Inbox modal
-  openSeeosBtn: document.getElementById('open-seeos-btn'),
-  seeosQueueCount: document.getElementById('seeos-queue-count'),
+  // Optional Direct SEEOS modal
   seeosModal: document.getElementById('seeos-modal'),
-  seeosOutboxBar: document.getElementById('seeos-outbox-bar'),
-  seeosOutboxText: document.getElementById('seeos-outbox-text'),
-  seeosFlushOutboxBtn: document.getElementById('seeos-flush-outbox-btn'),
-  seeosDateInput: document.getElementById('seeos-date-input'),
-  seeosTitleInput: document.getElementById('seeos-title-input'),
-  seeosDailyNoteInput: document.getElementById('seeos-daily-note-input'),
-  seeosBodyTextarea: document.getElementById('seeos-body-textarea'),
-  seeosResetPreviewBtn: document.getElementById('seeos-reset-preview-btn'),
-  seeosConfigDetails: document.getElementById('seeos-config-details'),
   seeosUrlInput: document.getElementById('seeos-url-input'),
   seeosTokenInput: document.getElementById('seeos-token-input'),
   toggleSeeosTokenBtn: document.getElementById('toggle-seeos-token-btn'),
   clearSeeosConfigBtn: document.getElementById('clear-seeos-config-btn'),
   saveSeeosConfigBtn: document.getElementById('save-seeos-config-btn'),
-  seeosCopyBtn: document.getElementById('seeos-copy-btn'),
-  seeosQueueBtn: document.getElementById('seeos-queue-btn'),
-  seeosSendBtn: document.getElementById('seeos-send-btn'),
 
   toastRoot: document.getElementById('toast-root'),
 };
@@ -201,14 +229,31 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;');
 }
 
+function formatTodayDisplay(date = new Date()) {
+  const m = date.getMonth() + 1;
+  const d = date.getDate();
+  const wk = WEEKDAYS_ZH[date.getDay()];
+  return `${m}月${d}日 ${wk}`;
+}
+
+function formatItemTime(ms, eventDate) {
+  const today = getLocalDateString();
+  const d = ms ? new Date(ms) : null;
+  if (!d || Number.isNaN(d.getTime())) return eventDate || '';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (eventDate && eventDate !== today) {
+    return `${eventDate.slice(5)} ${hh}:${mm}`;
+  }
+  return `${hh}:${mm}`;
+}
+
 function renderHighlightedExample(exampleEn, targetWord) {
   const safe = escapeHtml(exampleEn || '');
   if (!safe) return '';
-  // Convert **bold** into highlighted spans
   if (/\*\*(.+?)\*\*/.test(safe)) {
     return safe.replace(/\*\*(.+?)\*\*/g, '<mark class="word-hl">$1</mark>');
   }
-  // Otherwise highlight exact target word occurrence if present
   if (targetWord) {
     const escapedWord = targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const re = new RegExp(`\\b(${escapedWord}[a-z]*)\\b`, 'gi');
@@ -253,12 +298,8 @@ function getCurrentList() {
 function getFilteredWords() {
   const list = getCurrentList();
   if (!list) return [];
-  if (state.filter === 'review') {
-    return list.words.filter((w) => w.status === 'review');
-  }
-  if (state.filter === 'mastered') {
-    return list.words.filter((w) => w.status === 'mastered');
-  }
+  if (state.filter === 'review') return list.words.filter((w) => w.status === 'review');
+  if (state.filter === 'mastered') return list.words.filter((w) => w.status === 'mastered');
   return list.words;
 }
 
@@ -271,8 +312,23 @@ function getCurrentWord() {
 }
 
 /* ==========================================================================
-   Theme & Accent
+   Space, Theme & Accent
    ========================================================================== */
+
+function setActiveSpace(space) {
+  const normalized = space === 'study' ? 'study' : 'inbox';
+  state.activeSpace = normalized;
+  document.body.dataset.space = normalized;
+  state.settings = saveSettings({ activeSpace: normalized });
+
+  document.querySelectorAll('[data-space-switch]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.dataset.spaceSwitch === normalized);
+  });
+
+  if (normalized === 'inbox') {
+    autoGrowInboxTextarea();
+  }
+}
 
 function applyTheme(themeChoice) {
   const root = document.documentElement;
@@ -286,7 +342,7 @@ function applyTheme(themeChoice) {
     window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
   const resolved = themeChoice === 'system' ? (prefersDark ? 'dark' : 'light') : themeChoice;
   if (els.metaThemeColor) {
-    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#13191D' : '#EEF0EE');
+    els.metaThemeColor.setAttribute('content', resolved === 'dark' ? '#121517' : '#F1F2F0');
   }
 
   document.querySelectorAll('[data-theme-choice]').forEach((btn) => {
@@ -298,7 +354,10 @@ function applyAccent(accent) {
   state.settings = saveSettings({ accent });
   document.querySelectorAll('[data-accent-toggle]').forEach((btn) => {
     btn.textContent = accent === 'en-GB' ? '英音' : '美音';
-    btn.setAttribute('aria-label', accent === 'en-GB' ? '当前英式发音，轻触切换为美式' : '当前美式发音，轻触切换为英式');
+    btn.setAttribute(
+      'aria-label',
+      accent === 'en-GB' ? '当前英式发音，轻触切换为美式' : '当前美式发音，轻触切换为英式'
+    );
   });
   document.querySelectorAll('[data-accent-choice]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.accentChoice === accent);
@@ -309,31 +368,7 @@ function applyAccent(accent) {
    Sync Manager Integration
    ========================================================================== */
 
-const SYNC_ICONS = {
-  unconfigured:
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path></svg>',
-  syncing:
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"></path><polyline points="21 3 21 9 15 9"></polyline></svg>',
-  synced:
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>',
-  offline:
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="22" y2="22"></line><path d="M17.5 19H9a7 7 0 0 1-5.2-11.7"></path></svg>',
-  error:
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>',
-};
-
 function renderSyncStatus({ status, message, lastSyncedAt }) {
-  els.syncStatusBtn.dataset.state = status;
-  const iconKey =
-    status === 'offline-pending' || status === 'offline'
-      ? 'offline'
-      : status === 'pending'
-      ? 'syncing'
-      : SYNC_ICONS[status]
-      ? status
-      : 'unconfigured';
-  els.syncStatusIcon.innerHTML = SYNC_ICONS[iconKey];
-
   const shortLabel =
     status === 'unconfigured'
       ? '未配置'
@@ -349,8 +384,14 @@ function renderSyncStatus({ status, message, lastSyncedAt }) {
       ? '待同步'
       : '同步失败';
 
-  els.syncStatusLabel.textContent = shortLabel;
-  els.syncStatusBtn.title = message || shortLabel;
+  for (const btn of [els.syncStatusBtn, els.railSyncBtn]) {
+    if (btn) {
+      btn.dataset.state = status;
+      btn.title = message || shortLabel;
+    }
+  }
+  if (els.syncStatusLabel) els.syncStatusLabel.textContent = shortLabel;
+  if (els.railSyncLabel) els.railSyncLabel.textContent = shortLabel;
 
   if (els.syncModalStatusText) {
     if (status === 'synced' && lastSyncedAt) {
@@ -364,6 +405,9 @@ function renderSyncStatus({ status, message, lastSyncedAt }) {
       els.syncModalStatusText.textContent = message || shortLabel;
     }
   }
+
+  // Refresh delivery trail dots when sync state transitions
+  renderInboxFeed();
 }
 
 const syncManager = new SyncManager({
@@ -381,40 +425,54 @@ const syncManager = new SyncManager({
 });
 
 /* ==========================================================================
-   Rendering
+   Rendering: Navigation, Inbox Feed, Study Stage
    ========================================================================== */
 
 function renderAll() {
   const today = getLocalDateString();
+  const todayDisplay = formatTodayDisplay();
+  if (els.mobileInboxDate) els.mobileInboxDate.textContent = todayDisplay;
+  if (els.desktopInboxDate) els.desktopInboxDate.textContent = todayDisplay;
+
   const activeLists = getActiveLists();
   const list = getCurrentList();
 
-  // Header date pill
+  // Active date labels (mobile topbar & desktop study header)
   if (list) {
     const isToday = list.date === today;
     const tag = list.isSample ? '示例' : isToday ? '今日' : '';
-    els.activeDateLabel.innerHTML = tag
+    const html = tag
       ? `${escapeHtml(list.date)}<span class="date-tag">${tag}</span>`
       : escapeHtml(list.date);
+    if (els.activeDateLabel) els.activeDateLabel.innerHTML = html;
+    if (els.desktopDateLabel) els.desktopDateLabel.innerHTML = html;
     state.settings = saveSettings({ activeDate: list.date });
   } else {
-    els.activeDateLabel.textContent = '暂无词单';
+    if (els.activeDateLabel) els.activeDateLabel.textContent = '暂无词单';
+    if (els.desktopDateLabel) els.desktopDateLabel.textContent = '暂无词单';
   }
 
-  // Prominent today import banner when today has no imported list yet
+  // Today import banner
   const todayList = state.store?.lists?.[today];
   const hasTodayWords =
     todayList && !todayList.deletedAt && !todayList.isSample && todayList.words?.length > 0;
   els.todayImportBanner.hidden = Boolean(hasTodayWords);
-  els.todayBannerTitle.textContent = `${today} 今日词单尚未导入`;
+  els.todayBannerTitle.textContent = `${today} 词单尚未导入`;
 
-  // Filter counts
+  // Study counts
   const allWords = list ? list.words : [];
   const reviewCount = allWords.filter((w) => w.status === 'review').length;
   const masteredCount = allWords.filter((w) => w.status === 'mastered').length;
   els.countAll.textContent = String(allWords.length);
   els.countReview.textContent = String(reviewCount);
   els.countMastered.textContent = String(masteredCount);
+
+  if (els.railStudyCount) els.railStudyCount.textContent = String(allWords.length);
+  if (els.summaryBridgeMeta) {
+    els.summaryBridgeMeta.textContent = allWords.length
+      ? `已掌握 ${masteredCount}/${allWords.length}`
+      : '暂无词单';
+  }
 
   document.querySelectorAll('.filter-chip').forEach((chip) => {
     chip.classList.toggle('active', chip.dataset.filter === state.filter);
@@ -431,6 +489,7 @@ function renderAll() {
   els.overviewProgressText.textContent = `已掌握 ${masteredCount} / ${allWords.length}，需复习 ${reviewCount}`;
   els.overviewProgressFill.style.width = `${pct}%`;
 
+  // Study stage
   const filtered = getFilteredWords();
   const word = getCurrentWord();
 
@@ -441,13 +500,13 @@ function renderAll() {
     els.studyDock.hidden = true;
 
     if (!list || activeLists.length === 0) {
-      els.emptyTitle.textContent = '还没有词笺';
-      els.emptyDesc.textContent = '点击「导入今日单词」，粘贴你的每日词汇即可开始学习。';
+      els.emptyTitle.textContent = '还没有词单';
+      els.emptyDesc.textContent = '导入今日单词后即可开始。';
       els.emptyResetFilterBtn.hidden = true;
     } else {
       els.emptyTitle.textContent =
-        state.filter === 'review' ? '当前没有标记「需复习」的单词' : '当前还没有「已掌握」的单词';
-      els.emptyDesc.textContent = '你可以切换回「全部」继续复习本词单。';
+        state.filter === 'review' ? '当前没有需复习的单词' : '当前还没有已掌握的单词';
+      els.emptyDesc.textContent = '切换回全部继续本词单。';
       els.emptyResetFilterBtn.hidden = false;
     }
   } else {
@@ -462,7 +521,119 @@ function renderAll() {
   }
 
   renderOverviewList(allWords, word);
-  renderSeeosOutboxIndicator();
+  renderRailDateList(activeLists, today);
+  renderInboxFeed();
+}
+
+function renderRailDateList(activeLists, today) {
+  if (!els.railDateList) return;
+  els.railDateList.innerHTML = '';
+
+  const visible = activeLists.slice(0, 6);
+  const frag = document.createDocumentFragment();
+  for (const list of visible) {
+    const li = document.createElement('li');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rail-date-btn';
+    if (list.date === state.activeDate) btn.classList.add('is-active');
+
+    const label = list.date === today ? `${list.date.slice(5)} 今日` : list.date.slice(5);
+    btn.innerHTML = `<span>${escapeHtml(label)}</span><span class="rail-date-meta">${list.words.length}</span>`;
+    btn.addEventListener('click', () => {
+      state.activeDate = list.date;
+      state.filter = 'all';
+      state.currentIndex = 0;
+      resetCardAndQuizView();
+      setActiveSpace('study');
+      renderAll();
+    });
+    li.appendChild(btn);
+    frag.appendChild(li);
+  }
+  els.railDateList.appendChild(frag);
+  if (els.railAllHistoryBtn) {
+    els.railAllHistoryBtn.hidden = activeLists.length <= 6;
+  }
+}
+
+function renderInboxFeed() {
+  const items = Array.isArray(state.store?.inboxOutbox) ? [...state.store.inboxOutbox] : [];
+  items.sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+
+  const today = getLocalDateString();
+  const todayCount = items.filter((it) => it.event_date === today).length;
+  const pendingCount = items.filter((it) => !it.deliveredAt).length;
+
+  if (els.railInboxCount) {
+    els.railInboxCount.textContent = String(pendingCount > 0 ? pendingCount : todayCount);
+  }
+  if (els.tabbarInboxDot) {
+    els.tabbarInboxDot.hidden = pendingCount === 0;
+  }
+  if (els.inboxFeedTitle) {
+    els.inboxFeedTitle.textContent = todayCount > 0 && todayCount === items.length ? '今天收进的' : '收件记录';
+  }
+  if (els.inboxFeedCount) {
+    els.inboxFeedCount.textContent = `${items.length} 条`;
+  }
+
+  if (!els.inboxFeedList) return;
+  els.inboxFeedList.innerHTML = '';
+
+  if (!items.length) {
+    els.inboxFeedList.innerHTML =
+      '<li class="inbox-empty">写下的想法和学习小结会在这里显示投递进度</li>';
+    return;
+  }
+
+  const gistReady = syncManager.isConfigured();
+  const hasPendingPush = Boolean(state.settings.pendingSync);
+
+  const frag = document.createDocumentFragment();
+  for (const item of items) {
+    const isDelivered = Boolean(item.deliveredAt);
+    const inGist = isDelivered || (gistReady && !hasPendingPush);
+
+    let trailText = '暂存本机';
+    if (isDelivered) {
+      const dt = new Date(item.deliveredAt);
+      const hhmm = !Number.isNaN(dt.getTime())
+        ? `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+        : '';
+      trailText = hhmm ? `已送达 SEEOS ${hhmm}` : '已送达 SEEOS';
+    } else if (inGist) {
+      trailText = '等电脑接收';
+    } else if (gistReady) {
+      trailText = '待同步至 Gist';
+    }
+
+    const li = document.createElement('li');
+    li.className = 'inbox-item-card';
+    li.innerHTML = `
+      <div class="inbox-item-head">
+        <span>${escapeHtml(formatItemTime(item.createdAt, item.event_date))}</span>
+        <span class="inbox-item-cat">${escapeHtml(item.category || '体会')}</span>
+      </div>
+      ${item.title ? `<div class="inbox-item-title">${escapeHtml(item.title)}</div>` : ''}
+      <p class="inbox-item-body">${escapeHtml(item.raw_body)}</p>
+      <div class="delivery-trail" aria-label="投递进度：${escapeHtml(trailText)}">
+        <span class="trail-nodes" aria-hidden="true">
+          <span class="trail-dot ${isDelivered ? 'is-delivered' : 'is-reached'}"></span>
+          <span class="trail-line ${isDelivered ? 'is-delivered' : inGist ? 'is-reached' : ''}"></span>
+          <span class="trail-dot ${isDelivered ? 'is-delivered' : inGist ? 'is-reached' : ''}"></span>
+          <span class="trail-line ${isDelivered ? 'is-delivered' : ''}"></span>
+          <span class="trail-dot ${isDelivered ? 'is-delivered' : ''}"></span>
+        </span>
+        <span class="trail-label ${isDelivered ? 'is-delivered' : ''}">${escapeHtml(trailText)}</span>
+      </div>
+    `;
+    li.addEventListener('click', () => {
+      li.classList.toggle('is-expanded');
+    });
+    frag.appendChild(li);
+  }
+  els.inboxFeedList.appendChild(frag);
 }
 
 function renderFlashcard(word, idx, total) {
@@ -471,13 +642,12 @@ function renderFlashcard(word, idx, total) {
   els.backRibbon.dataset.status = word.status;
 
   els.cardIndexFront.textContent = `${idx + 1} / ${total}`;
-
   els.frontWord.textContent = word.word;
   els.frontPhonetic.textContent = word.phonetic || '';
 
   els.backWord.textContent = word.word;
   els.backPhonetic.textContent = word.phonetic || '';
-  els.backMeaning.textContent = word.meaning || '（暂无释义）';
+  els.backMeaning.textContent = word.meaning || '暂无释义';
 
   if (word.exampleEn || word.exampleZh) {
     els.backExampleSection.hidden = false;
@@ -493,7 +663,7 @@ function renderFlashcard(word, idx, total) {
   els.backNoteDisplay.hidden = false;
   els.backNoteEditor.hidden = true;
   els.backNoteDisplay.classList.toggle('has-note', Boolean(noteVal));
-  els.backNoteText.textContent = noteVal || '+ 添加词笺笔记（辨析、联想或造句）';
+  els.backNoteText.textContent = noteVal || '+ 添加笔记';
 }
 
 function maskTargetWordInSentence(sentence, target) {
@@ -520,7 +690,7 @@ function renderQuiz(word, idx, total) {
         ? `首尾字母提示：${word.word[0]} ${'_ '.repeat(Math.max(1, word.word.length - 2))}${word.word[word.word.length - 1]}（共 ${word.word.length} 字母）`
         : `共 ${word.word.length} 字母`;
     els.quizHintBox.innerHTML = masked
-      ? `<div>${escapeHtml(letterHint)}</div><div style="margin-top:0.3rem">${escapeHtml(masked)}</div>`
+      ? `<div>${escapeHtml(letterHint)}</div><div style="margin-top:4px">${escapeHtml(masked)}</div>`
       : escapeHtml(letterHint);
   } else {
     els.quizHintBox.hidden = true;
@@ -536,7 +706,7 @@ function renderQuiz(word, idx, total) {
   els.quizNoteDisplay.hidden = false;
   els.quizNoteEditor.hidden = true;
   els.quizNoteDisplay.classList.toggle('has-note', Boolean(quizNoteVal));
-  els.quizNoteText.textContent = quizNoteVal || '+ 随手记一句拼写卡点或联想笔记';
+  els.quizNoteText.textContent = quizNoteVal || '+ 记一句拼写卡点或联想笔记';
 }
 
 function renderStudyDock(word, idx, total) {
@@ -549,8 +719,7 @@ function renderStudyDock(word, idx, total) {
 function renderOverviewList(allWords, currentWord) {
   els.wordListOverview.innerHTML = '';
   if (!allWords.length) {
-    els.wordListOverview.innerHTML =
-      '<li class="preview-empty">暂无单词，点击右上角「导入今日单词」开始</li>';
+    els.wordListOverview.innerHTML = '<li class="preview-empty">暂无单词，点「导入」开始</li>';
     return;
   }
 
@@ -569,11 +738,11 @@ function renderOverviewList(allWords, currentWord) {
           <span class="row-word">${escapeHtml(w.word)}</span>
           <span class="row-phonetic">${escapeHtml(w.phonetic)}</span>
         </div>
-        <div class="row-meaning">${escapeHtml(w.meaning || '（暂无释义）')}</div>
+        <div class="row-meaning">${escapeHtml(w.meaning || '暂无释义')}</div>
         ${w.note ? `<div class="row-note">笔记：${escapeHtml(w.note)}</div>` : ''}
       </div>
       <button type="button" class="row-speak-btn" aria-label="朗读 ${escapeHtml(w.word)}">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
           <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
         </svg>
@@ -586,7 +755,6 @@ function renderOverviewList(allWords, currentWord) {
     });
 
     li.addEventListener('click', () => {
-      // If user clicks a word hidden by current filter, switch filter back to 'all'
       let filtered = getFilteredWords();
       let targetIdx = filtered.findIndex((item) => item.id === w.id);
       if (targetIdx === -1) {
@@ -598,7 +766,7 @@ function renderOverviewList(allWords, currentWord) {
         state.currentIndex = targetIdx;
         resetCardAndQuizView();
         renderAll();
-        if (window.innerWidth < 820) {
+        if (window.innerWidth < 1080) {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }
         if (state.mode === 'quiz') {
@@ -613,7 +781,147 @@ function renderOverviewList(allWords, currentWord) {
 }
 
 /* ==========================================================================
-   Core Actions & Mutations
+   Inbox Capture Logic
+   ========================================================================== */
+
+function autoGrowInboxTextarea() {
+  const ta = els.inboxDraftInput;
+  if (!ta) return;
+  ta.style.height = 'auto';
+  const next = Math.min(Math.max(ta.scrollHeight, 120), 340);
+  ta.style.height = `${next}px`;
+}
+
+function hydrateInboxDraftUI() {
+  const draft = state.inboxDraft;
+  els.inboxTitleInput.value = draft.title || '';
+  els.inboxDraftInput.value = draft.body || '';
+  els.inboxDateInput.value = draft.eventDate || getLocalDateString();
+  const shouldShowTitle = Boolean(draft.showTitle || draft.title);
+  els.inboxTitleRow.hidden = !shouldShowTitle;
+  els.toggleInboxTitleBtn.textContent = shouldShowTitle ? '隐藏标题' : '+ 标题';
+
+  document.querySelectorAll('[data-inbox-cat]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.inboxCat === (draft.category || '体会'));
+  });
+  autoGrowInboxTextarea();
+}
+
+function persistInboxDraftFromUI() {
+  state.inboxDraft = saveInboxDraft({
+    title: els.inboxTitleInput.value,
+    body: els.inboxDraftInput.value,
+    eventDate: els.inboxDateInput.value || getLocalDateString(),
+    showTitle: !els.inboxTitleRow.hidden,
+  });
+}
+
+function populateStudySummaryIntoInbox() {
+  const list = getCurrentList();
+  if (!list || !list.words?.length) {
+    showToast('当前没有可汇总的词单');
+    return;
+  }
+  const report = formatSeeosInboxReport(list);
+  state.inboxDraft = saveInboxDraft({
+    title: report.title,
+    body: report.raw_body,
+    category: '体会',
+    eventDate: report.event_date || getLocalDateString(),
+    showTitle: true,
+  });
+  hydrateInboxDraftUI();
+  setActiveSpace('inbox');
+  if (window.innerWidth < 1080) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  els.inboxDraftInput.focus();
+  showToast('已按今日词单与笔记填入草稿');
+}
+
+async function submitInboxCapture(e) {
+  if (e) e.preventDefault();
+  const rawBody = els.inboxDraftInput.value.trim();
+  if (!rawBody) {
+    els.inboxDraftInput.focus();
+    return;
+  }
+
+  const title = els.inboxTitleInput.value.trim().slice(0, 120);
+  const eventDate = els.inboxDateInput.value || getLocalDateString();
+  const category = state.inboxDraft.category || '体会';
+
+  const entry = createInboxOutboxEntry({
+    title,
+    raw_body: rawBody,
+    event_date: eventDate,
+    category,
+  });
+
+  els.inboxSubmitBtn.disabled = true;
+  els.inboxSubmitBtn.textContent = '收进中...';
+
+  try {
+    // Optional direct local SEEOS delivery if explicitly configured
+    if (isSeeosConfigured(state.seeosConfig) && navigator.onLine) {
+      try {
+        const resp = await postToSeeosInbox(state.seeosConfig, {
+          title: entry.title,
+          raw_body: entry.raw_body,
+          event_date: entry.event_date,
+          category: entry.category,
+        });
+        entry.deliveredAt = Date.now();
+        entry.seeosItemId = resp?.id || null;
+      } catch {
+        // Fall through to Gist bridge silently
+      }
+    }
+
+    if (!Array.isArray(state.store.inboxOutbox)) {
+      state.store.inboxOutbox = [];
+    }
+    state.store.inboxOutbox.push(entry);
+    state.store.lastModified = Date.now();
+    await saveVocabStore(state.store);
+
+    // Clear draft after persisting
+    state.inboxDraft = clearInboxDraft({ keepCategory: true });
+    hydrateInboxDraftUI();
+    renderAll();
+
+    if (entry.deliveredAt) {
+      if (syncManager.isConfigured()) {
+        syncManager.schedulePush();
+      }
+      showToast('已送达 SEEOS Inbox');
+      return;
+    }
+
+    if (syncManager.isConfigured()) {
+      if (navigator.onLine) {
+        const res = await syncManager.syncNow({
+          reason: 'inbox-capture',
+          forcePushIfPending: true,
+        });
+        renderInboxFeed();
+        showToast(res.ok ? '已收进 Gist，等电脑接收' : '已暂存本机，稍后自动同步');
+      } else {
+        syncManager.schedulePush();
+        renderInboxFeed();
+        showToast('离线暂存本机，联网后自动同步');
+      }
+    } else {
+      showToast('已暂存本机，配置 Gist 后自动送达 SEEOS');
+    }
+  } finally {
+    els.inboxSubmitBtn.disabled = false;
+    els.inboxSubmitBtn.textContent = '收进 Inbox';
+  }
+}
+
+/* ==========================================================================
+   Study Mutations & Quiz
    ========================================================================== */
 
 function resetCardAndQuizView() {
@@ -655,12 +963,27 @@ async function setWordStatus(targetStatus) {
   word.status = nextStatus;
   word.statusUpdatedAt = now;
   list.updatedAt = now;
-  if (list.isSample) {
-    delete list.isSample;
-  }
+  if (list.isSample) delete list.isSample;
 
   await persistAndScheduleSync();
   renderAll();
+}
+
+async function saveCurrentWordNote(rawText) {
+  const list = getCurrentList();
+  const word = getCurrentWord();
+  if (!list || !word) return;
+
+  const trimmed = String(rawText || '').trim();
+  const now = Date.now();
+  word.note = trimmed;
+  word.noteUpdatedAt = now;
+  list.updatedAt = now;
+  if (list.isSample) delete list.isSample;
+
+  await persistAndScheduleSync();
+  renderAll();
+  showToast(trimmed ? '笔记已保存' : '已清空笔记');
 }
 
 function navigateWord(delta) {
@@ -684,10 +1007,6 @@ function navigateWord(delta) {
   }
 }
 
-/* ==========================================================================
-   Spelling Quiz Evaluation
-   ========================================================================== */
-
 function buildSpellingDiffHtml(userInput, expected) {
   const maxLen = Math.max(userInput.length, expected.length);
   let html = '';
@@ -708,13 +1027,12 @@ function handleQuizSubmit(e) {
   const word = getCurrentWord();
   if (!word) return;
 
-  // If already answered correctly, Enter advances to next word
   if (state.quizChecked && state.quizWasCorrect) {
     const words = getFilteredWords();
     if (state.currentIndex < words.length - 1) {
       navigateWord(1);
     } else {
-      showToast('本组拼写测验已全部完成');
+      showToast('本组拼写已完成');
     }
     return;
   }
@@ -752,7 +1070,7 @@ function handleQuizSubmit(e) {
     els.quizFeedback.innerHTML = `
       <div><strong>拼写有误</strong>（你的输入：${escapeHtml(typed)}）</div>
       <div class="diff-row">正确拼写：${buildSpellingDiffHtml(typed, word.word)}</div>
-      <div class="quiz-feedback-example">可直接修改输入框重新提交，或按「需复习」标记。</div>
+      <div class="quiz-feedback-example">可直接修改重新提交，或标为需复习。</div>
     `;
     els.quizSubmitBtn.textContent = '重新核对';
     els.quizInput.select();
@@ -762,138 +1080,7 @@ function handleQuizSubmit(e) {
 }
 
 /* ==========================================================================
-   Word Notes & SEEOS Inbox Delivery
-   ========================================================================== */
-
-async function saveCurrentWordNote(rawText) {
-  const list = getCurrentList();
-  const word = getCurrentWord();
-  if (!list || !word) return;
-
-  const trimmed = String(rawText || '').trim();
-  const now = Date.now();
-  word.note = trimmed;
-  word.noteUpdatedAt = now;
-  list.updatedAt = now;
-  if (list.isSample) {
-    delete list.isSample;
-  }
-
-  await persistAndScheduleSync();
-  renderAll();
-  showToast(trimmed ? '词笺笔记已保存' : '已清空该词笔记');
-}
-
-async function saveCurrentDailyNote(rawText) {
-  const list = getCurrentList();
-  if (!list) return;
-  const trimmed = String(rawText || '').trim();
-  if (trimmed === String(list.dailyNote || '').trim()) return;
-
-  const now = Date.now();
-  list.dailyNote = trimmed;
-  list.dailyNoteUpdatedAt = now;
-  list.updatedAt = now;
-  if (list.isSample) {
-    delete list.isSample;
-  }
-
-  await persistAndScheduleSync();
-}
-
-function renderSeeosOutboxIndicator() {
-  const localQueue = loadSeeosOutbox();
-  const gistPending = (state.store?.inboxOutbox || []).filter((it) => !it.deliveredAt);
-  const gistDelivered = (state.store?.inboxOutbox || []).filter((it) => Boolean(it.deliveredAt));
-  const totalPending = localQueue.length + gistPending.length;
-
-  if (els.seeosQueueCount) {
-    els.seeosQueueCount.hidden = totalPending === 0;
-    els.seeosQueueCount.textContent = String(totalPending);
-  }
-  if (els.seeosOutboxBar) {
-    if (localQueue.length > 0) {
-      els.seeosOutboxBar.hidden = false;
-      els.seeosOutboxText.textContent = `本地有 ${localQueue.length} 条待直连补投记录`;
-      els.seeosFlushOutboxBtn.hidden = false;
-    } else if (gistPending.length > 0) {
-      els.seeosOutboxBar.hidden = false;
-      els.seeosOutboxText.textContent = `已入 Gist 邮筒（${gistPending.length} 条），等待电脑端自动写入 SEEOS Inbox`;
-      els.seeosFlushOutboxBtn.hidden = true;
-    } else if (gistDelivered.length > 0) {
-      const latest = gistDelivered.reduce((a, b) =>
-        (b.deliveredAt || 0) > (a.deliveredAt || 0) ? b : a
-      );
-      const t = new Date(latest.deliveredAt).toLocaleString('zh-CN', {
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      els.seeosOutboxBar.hidden = false;
-      els.seeosOutboxText.textContent = `最近已自动送达 SEEOS Inbox（${t}）`;
-      els.seeosFlushOutboxBtn.hidden = true;
-    } else {
-      els.seeosOutboxBar.hidden = true;
-    }
-  }
-}
-
-function refreshSeeosPreview() {
-  const list = getCurrentList();
-  const reflection = els.seeosDailyNoteInput.value.trim();
-  const report = formatSeeosInboxReport(list, { extraReflection: reflection });
-  els.seeosDateInput.value = report.event_date || getLocalDateString();
-  els.seeosTitleInput.value = report.title;
-  els.seeosBodyTextarea.value = report.raw_body;
-}
-
-function setSeeosCategoryUI(cat) {
-  state.seeosCategory = cat;
-  document.querySelectorAll('[data-seeos-cat]').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.seeosCat === cat);
-  });
-}
-
-function openSeeosModal() {
-  const list = getCurrentList();
-  state.seeosConfig = loadSeeosConfig();
-  els.seeosUrlInput.value = state.seeosConfig.baseUrl || '';
-  els.seeosTokenInput.value = state.seeosConfig.token || '';
-  els.seeosTokenInput.type = 'password';
-  els.toggleSeeosTokenBtn.textContent = '显示';
-  // Keep direct-API settings collapsed whenever Gist Bridge or direct config is already ready
-  els.seeosConfigDetails.open = !syncManager.isConfigured() && !isSeeosConfigured(state.seeosConfig);
-
-  setSeeosCategoryUI(state.seeosConfig.defaultCategory || '体会');
-  els.seeosDailyNoteInput.value = list?.dailyNote || '';
-  refreshSeeosPreview();
-  renderSeeosOutboxIndicator();
-  openModal(els.seeosModal);
-}
-
-async function tryAutoFlushSeeosOutbox({ silent = true } = {}) {
-  const queue = loadSeeosOutbox();
-  if (!queue.length) {
-    renderSeeosOutboxIndicator();
-    return;
-  }
-  const cfg = loadSeeosConfig();
-  if (!isSeeosConfigured(cfg) || !navigator.onLine) {
-    renderSeeosOutboxIndicator();
-    return;
-  }
-  const res = await flushSeeosOutbox(cfg);
-  renderSeeosOutboxIndicator();
-  if (res.sent > 0) {
-    showToast(`已自动补投 ${res.sent} 条学习记录至 SEEOS Inbox`);
-  } else if (!silent && res.error) {
-    showToast(res.error);
-  }
-}
-
-/* ==========================================================================
-   Daily Import Modal
+   Modals: Import, History, Sync, Settings, Direct SEEOS
    ========================================================================== */
 
 function openModal(modalEl) {
@@ -931,13 +1118,26 @@ function renderImportPreview() {
   const targetDate = els.importDateInput.value || getLocalDateString();
   els.confirmImportBtn.disabled = words.length === 0;
   els.confirmImportBtn.textContent =
-    words.length > 0
-      ? `确认导入至 ${targetDate}（共 ${words.length} 词）`
-      : '确认导入并开始学习';
+    words.length > 0 ? `导入至 ${targetDate}（${words.length} 词）` : '确认导入';
 
   if (words.length === 0) {
-    els.importPreviewList.innerHTML =
-      '<div class="preview-empty">粘贴文本后将实时解析并展示预览列表</div>';
+    els.importPreviewList.innerHTML = '<div class="preview-empty">粘贴文本后实时解析预览</div>';
+    return;
+  }
+
+  renderDraftListItems();
+}
+
+function renderDraftListItems() {
+  const words = state.parsedDraft;
+  const targetDate = els.importDateInput.value || getLocalDateString();
+  els.previewCount.textContent = String(words.length);
+  els.confirmImportBtn.disabled = words.length === 0;
+  els.confirmImportBtn.textContent =
+    words.length > 0 ? `导入至 ${targetDate}（${words.length} 词）` : '确认导入';
+
+  if (!words.length) {
+    els.importPreviewList.innerHTML = '<div class="preview-empty">预览列表已清空</div>';
     return;
   }
 
@@ -952,7 +1152,7 @@ function renderImportPreview() {
           <strong>${escapeHtml(item.word)}</strong>
           <span>${escapeHtml(item.phonetic)}</span>
         </div>
-        <div class="preview-item-meaning">${escapeHtml(item.meaning || '（暂无释义）')}</div>
+        <div class="preview-item-meaning">${escapeHtml(item.meaning || '暂无释义')}</div>
         ${
           item.exampleEn
             ? `<div class="preview-item-example">${escapeHtml(item.exampleEn.replace(/\*\*/g, ''))}${
@@ -961,59 +1161,15 @@ function renderImportPreview() {
             : ''
         }
       </div>
-      <button type="button" class="preview-remove-btn" aria-label="移除该词" data-draft-idx="${index}">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-          <path d="M18 6L6 18M6 6l12 12"></path>
-        </svg>
-      </button>
-    `;
-    div.querySelector('.preview-remove-btn').addEventListener('click', () => {
-      state.parsedDraft.splice(index, 1);
-      renderDraftListAfterRemoval();
-    });
-    frag.appendChild(div);
-  });
-  els.importPreviewList.appendChild(frag);
-}
-
-function renderDraftListAfterRemoval() {
-  const words = state.parsedDraft;
-  const targetDate = els.importDateInput.value || getLocalDateString();
-  els.previewCount.textContent = String(words.length);
-  els.confirmImportBtn.disabled = words.length === 0;
-  els.confirmImportBtn.textContent =
-    words.length > 0
-      ? `确认导入至 ${targetDate}（共 ${words.length} 词）`
-      : '确认导入并开始学习';
-
-  if (!words.length) {
-    els.importPreviewList.innerHTML = '<div class="preview-empty">预览列表已清空</div>';
-    return;
-  }
-
-  // Re-render current draft without re-parsing textarea
-  els.importPreviewList.innerHTML = '';
-  const frag = document.createDocumentFragment();
-  words.forEach((item, index) => {
-    const div = document.createElement('div');
-    div.className = 'preview-item';
-    div.innerHTML = `
-      <div class="preview-item-main">
-        <div class="preview-item-head">
-          <strong>${escapeHtml(item.word)}</strong>
-          <span>${escapeHtml(item.phonetic)}</span>
-        </div>
-        <div class="preview-item-meaning">${escapeHtml(item.meaning || '（暂无释义）')}</div>
-      </div>
       <button type="button" class="preview-remove-btn" aria-label="移除该词">
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round">
           <path d="M18 6L6 18M6 6l12 12"></path>
         </svg>
       </button>
     `;
     div.querySelector('.preview-remove-btn').addEventListener('click', () => {
       state.parsedDraft.splice(index, 1);
-      renderDraftListAfterRemoval();
+      renderDraftListItems();
     });
     frag.appendChild(div);
   });
@@ -1052,10 +1208,12 @@ async function confirmImportWords() {
         meaning: draft.meaning || '',
         exampleEn: draft.exampleEn || '',
         exampleZh: draft.exampleZh || '',
+        note: '',
         status: 'unlearned',
         createdAt: now,
         contentUpdatedAt: now,
         statusUpdatedAt: 0,
+        noteUpdatedAt: 0,
       };
       baseWords.push(created);
       existingByKey.set(key, created);
@@ -1065,6 +1223,8 @@ async function confirmImportWords() {
   state.store.lists[date] = {
     date,
     title: `${date} 词单`,
+    dailyNote: existing?.dailyNote || '',
+    dailyNoteUpdatedAt: Number(existing?.dailyNoteUpdatedAt) || 0,
     createdAt: existing && !existing.deletedAt ? existing.createdAt || now : now,
     updatedAt: now,
     deletedAt: null,
@@ -1075,18 +1235,15 @@ async function confirmImportWords() {
   state.filter = 'all';
   state.currentIndex = 0;
   resetCardAndQuizView();
+  setActiveSpace('study');
 
   await persistAndScheduleSync();
   els.importTextarea.value = '';
   state.parsedDraft = [];
   closeModal(els.importModal);
   renderAll();
-  showToast(`已导入至 ${date} 词单，开始学习`);
+  showToast(`已导入至 ${date} 词单`);
 }
-
-/* ==========================================================================
-   History Modal
-   ========================================================================== */
 
 function openHistoryModal() {
   renderHistoryList();
@@ -1133,13 +1290,14 @@ function renderHistoryList() {
       state.filter = 'all';
       state.currentIndex = 0;
       resetCardAndQuizView();
+      setActiveSpace('study');
       closeModal(els.historyModal);
       renderAll();
     });
 
     li.querySelector('.history-delete-btn').addEventListener('click', async (e) => {
       e.stopPropagation();
-      const confirmed = window.confirm(`确定删除 ${list.date} 的词单吗？（同步后会同步删除云端对应词单）`);
+      const confirmed = window.confirm(`确定删除 ${list.date} 的词单吗？`);
       if (!confirmed) return;
       const now = Date.now();
       state.store.lists[list.date] = {
@@ -1161,10 +1319,6 @@ function renderHistoryList() {
   els.historyList.appendChild(frag);
 }
 
-/* ==========================================================================
-   Cloud Sync Modal
-   ========================================================================== */
-
 function openSyncModal() {
   els.gistTokenInput.value = state.gistConfig.token || '';
   els.gistTokenInput.type = 'password';
@@ -1175,44 +1329,159 @@ function openSyncModal() {
   openModal(els.syncModal);
 }
 
+function openDirectSeeosModal() {
+  state.seeosConfig = loadSeeosConfig();
+  els.seeosUrlInput.value = state.seeosConfig.baseUrl || '';
+  els.seeosTokenInput.value = state.seeosConfig.token || '';
+  els.seeosTokenInput.type = 'password';
+  els.toggleSeeosTokenBtn.textContent = '显示';
+  openModal(els.seeosModal);
+}
+
+async function handleSyncTrigger() {
+  if (!syncManager.isConfigured()) {
+    openSyncModal();
+    return;
+  }
+  if (!navigator.onLine) {
+    showToast('当前离线，联网后自动同步');
+    return;
+  }
+  const res = await syncManager.syncNow({ reason: 'manual', forcePushIfPending: true });
+  if (res.ok) {
+    showToast('同步完成');
+  } else if (res.error) {
+    showToast(res.error);
+  }
+}
+
 /* ==========================================================================
-   Event Wiring (Touch Gestures, Keyboard Shortcuts, Modals)
+   Event Wiring
    ========================================================================== */
 
 function bindEvents() {
-  // Header & navigation actions
+  // Space switches (bottom tabbar & left rail)
+  document.querySelectorAll('[data-space-switch]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setActiveSpace(btn.dataset.spaceSwitch);
+      renderAll();
+    });
+  });
+
+  // Sync triggers
+  els.syncStatusBtn.addEventListener('click', handleSyncTrigger);
+  els.railSyncBtn.addEventListener('click', handleSyncTrigger);
+
+  // Settings triggers
+  els.openSettingsBtn.addEventListener('click', () => openModal(els.settingsModal));
+  els.railSettingsBtn.addEventListener('click', () => openModal(els.settingsModal));
+  els.settingsOpenSyncBtn.addEventListener('click', () => {
+    closeModal(els.settingsModal);
+    openSyncModal();
+  });
+  els.settingsOpenSeeosBtn.addEventListener('click', () => {
+    closeModal(els.settingsModal);
+    openDirectSeeosModal();
+  });
+
+  // History triggers
+  els.openHistoryBtn.addEventListener('click', openHistoryModal);
+  els.desktopHistoryBtn.addEventListener('click', openHistoryModal);
+  els.overviewHistoryBtn.addEventListener('click', openHistoryModal);
+  els.railAllHistoryBtn.addEventListener('click', openHistoryModal);
+
+  // Import triggers
   els.headerImportBtn.addEventListener('click', () => openImportModal());
   els.bannerImportBtn.addEventListener('click', () => openImportModal());
   els.emptyImportBtn.addEventListener('click', () => openImportModal());
+  els.overviewImportBtn.addEventListener('click', () => openImportModal());
+  els.railImportBtn.addEventListener('click', () => openImportModal());
   els.historyNewImportBtn.addEventListener('click', () => {
     closeModal(els.historyModal);
     openImportModal();
   });
 
-  els.openHistoryBtn.addEventListener('click', openHistoryModal);
-  els.overviewHistoryBtn.addEventListener('click', openHistoryModal);
-  els.openSettingsBtn.addEventListener('click', () => openModal(els.settingsModal));
-  els.settingsOpenSyncBtn.addEventListener('click', () => {
-    closeModal(els.settingsModal);
-    openSyncModal();
+  // Inbox Capture events
+  els.inboxCaptureForm.addEventListener('submit', submitInboxCapture);
+  els.inboxDraftInput.addEventListener('input', () => {
+    autoGrowInboxTextarea();
+    persistInboxDraftFromUI();
+  });
+  els.inboxTitleInput.addEventListener('input', persistInboxDraftFromUI);
+  els.inboxDateInput.addEventListener('change', persistInboxDraftFromUI);
+
+  els.inboxDraftInput.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      submitInboxCapture();
+    }
+  });
+  els.inboxTitleInput.addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      submitInboxCapture();
+    }
   });
 
-  // Topbar Sync pill: click to trigger immediate manual sync (or open settings if unconfigured)
-  els.syncStatusBtn.addEventListener('click', async () => {
-    if (!syncManager.isConfigured()) {
-      openSyncModal();
+  document.querySelectorAll('[data-inbox-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cat = btn.dataset.inboxCat;
+      state.inboxDraft = saveInboxDraft({ category: cat });
+      document.querySelectorAll('[data-inbox-cat]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.inboxCat === cat);
+      });
+    });
+  });
+
+  els.toggleInboxTitleBtn.addEventListener('click', () => {
+    const nextHidden = !els.inboxTitleRow.hidden;
+    els.inboxTitleRow.hidden = nextHidden;
+    els.toggleInboxTitleBtn.textContent = nextHidden ? '+ 标题' : '隐藏标题';
+    persistInboxDraftFromUI();
+    if (!nextHidden) els.inboxTitleInput.focus();
+  });
+
+  // More popover menu
+  els.inboxMoreBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const opening = els.inboxMoreMenu.hidden;
+    els.inboxMoreMenu.hidden = !opening;
+    els.inboxMoreBtn.setAttribute('aria-expanded', String(opening));
+  });
+  document.addEventListener('click', (e) => {
+    if (!els.inboxMoreMenu.hidden && !e.target.closest('.more-menu-wrap')) {
+      els.inboxMoreMenu.hidden = true;
+      els.inboxMoreBtn.setAttribute('aria-expanded', 'false');
+    }
+  });
+
+  els.moreFillSummaryBtn.addEventListener('click', () => {
+    els.inboxMoreMenu.hidden = true;
+    populateStudySummaryIntoInbox();
+  });
+  els.generateStudySummaryBtn.addEventListener('click', populateStudySummaryIntoInbox);
+  els.studyToInboxBtn.addEventListener('click', populateStudySummaryIntoInbox);
+
+  els.moreCopyDraftBtn.addEventListener('click', async () => {
+    els.inboxMoreMenu.hidden = true;
+    const text = els.inboxDraftInput.value.trim();
+    if (!text) {
+      showToast('输入框为空');
       return;
     }
-    if (!navigator.onLine) {
-      showToast('当前处于离线状态，联网后将自动同步');
-      return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已复制');
+    } catch {
+      els.inboxDraftInput.select();
+      document.execCommand('copy');
+      showToast('已复制');
     }
-    const res = await syncManager.syncNow({ reason: 'manual', forcePushIfPending: true });
-    if (res.ok) {
-      showToast('已与 GitHub Gist 完成同步');
-    } else if (res.error) {
-      showToast(res.error);
-    }
+  });
+
+  els.moreDirectSeeosBtn.addEventListener('click', () => {
+    els.inboxMoreMenu.hidden = true;
+    openDirectSeeosModal();
   });
 
   // Mode segmented tabs
@@ -1251,7 +1520,7 @@ function bindEvents() {
     renderAll();
   });
 
-  // Inline accent toggles on the card & quiz (stopPropagation so the card never flips)
+  // Accent toggles
   document.querySelectorAll('[data-accent-toggle]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1274,16 +1543,13 @@ function bindEvents() {
     });
   });
 
-  // Watch system color scheme change
   if (window.matchMedia) {
     window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-      if (state.settings.theme === 'system') {
-        applyTheme('system');
-      }
+      if (state.settings.theme === 'system') applyTheme('system');
     });
   }
 
-  // 3D Flashcard flip + audio buttons (stopPropagation so audio never flips card)
+  // 3D Flashcard flip + audio
   els.cardFlipper.addEventListener('click', () => {
     state.isFlipped = !state.isFlipped;
     els.cardFlipper.classList.toggle('is-flipped', state.isFlipped);
@@ -1302,13 +1568,11 @@ function bindEvents() {
     const w = getCurrentWord();
     if (w) speakWithButtonFeedback(w.word, els.frontSpeakBtn);
   });
-
   els.backWordSpeakBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const w = getCurrentWord();
     if (w) speakWithButtonFeedback(w.word, els.backWordSpeakBtn);
   });
-
   els.backExampleSpeakBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const w = getCurrentWord();
@@ -1320,7 +1584,7 @@ function bindEvents() {
     }
   });
 
-  // Touch swipe left/right on card scene for iPhone/iPad ergonomics
+  // Touch swipe left/right on card scene
   let touchStartX = 0;
   let touchStartY = 0;
   els.cardScene.addEventListener(
@@ -1346,13 +1610,13 @@ function bindEvents() {
     { passive: true }
   );
 
-  // Study dock controls
+  // Study dock
   els.prevWordBtn.addEventListener('click', () => navigateWord(-1));
   els.nextWordBtn.addEventListener('click', () => navigateWord(1));
   els.markReviewBtn.addEventListener('click', () => setWordStatus('review'));
   els.markMasteredBtn.addEventListener('click', () => setWordStatus('mastered'));
 
-  // Spelling quiz controls
+  // Spelling quiz
   els.quizSpeakBtn.addEventListener('click', () => {
     const w = getCurrentWord();
     if (w) speakWithButtonFeedback(w.word, els.quizSpeakBtn);
@@ -1368,81 +1632,7 @@ function bindEvents() {
   });
   els.quizForm.addEventListener('submit', handleQuizSubmit);
 
-  // Import modal controls
-  els.importTextarea.addEventListener('input', renderImportPreview);
-  els.importDateInput.addEventListener('change', renderImportPreview);
-  els.fillSamplePasteBtn.addEventListener('click', () => {
-    els.importTextarea.value = SAMPLE_PASTE_TEXT;
-    renderImportPreview();
-  });
-  els.clearPasteBtn.addEventListener('click', () => {
-    els.importTextarea.value = '';
-    renderImportPreview();
-    els.importTextarea.focus();
-  });
-  els.confirmImportBtn.addEventListener('click', confirmImportWords);
-
-  // Sync modal controls
-  els.toggleTokenVisibilityBtn.addEventListener('click', () => {
-    const isHidden = els.gistTokenInput.type === 'password';
-    els.gistTokenInput.type = isHidden ? 'text' : 'password';
-    els.toggleTokenVisibilityBtn.textContent = isHidden ? '隐藏' : '显示';
-  });
-
-  els.createGistBtn.addEventListener('click', async () => {
-    const token = els.gistTokenInput.value.trim();
-    if (!token) {
-      showToast('请先填写 GitHub Personal Access Token');
-      els.gistTokenInput.focus();
-      return;
-    }
-    const filename = els.gistFilenameInput.value.trim() || DEFAULT_GIST_FILENAME;
-    els.createGistBtn.disabled = true;
-    els.createGistBtn.textContent = '创建中...';
-    try {
-      const created = await syncManager.createPrivateGist(token, filename);
-      els.gistIdInput.value = created.gistId;
-      showToast('已创建私有 Gist 并自动填入 Gist ID');
-    } catch (err) {
-      showToast(err?.message || '创建 Gist 失败');
-    } finally {
-      els.createGistBtn.disabled = false;
-      els.createGistBtn.textContent = '一键新建私有 Gist';
-    }
-  });
-
-  els.saveSyncConfigBtn.addEventListener('click', async () => {
-    const token = els.gistTokenInput.value.trim();
-    const gistId = extractGistId(els.gistIdInput.value);
-    const filename = els.gistFilenameInput.value.trim() || DEFAULT_GIST_FILENAME;
-
-    if (!token || !gistId) {
-      showToast('请完整填写 Token 与 Gist ID');
-      return;
-    }
-
-    state.gistConfig = saveGistConfig({ token, gistId, filename });
-    els.gistIdInput.value = gistId;
-    const res = await syncManager.syncNow({ reason: 'config-save', forcePushIfPending: true });
-    if (res.ok) {
-      showToast('云同步配置已保存并完成同步');
-      closeModal(els.syncModal);
-    } else if (res.error) {
-      showToast(res.error);
-    }
-  });
-
-  els.clearGistConfigBtn.addEventListener('click', () => {
-    clearGistConfig();
-    state.gistConfig = loadGistConfig();
-    els.gistTokenInput.value = '';
-    els.gistIdInput.value = '';
-    els.gistFilenameInput.value = DEFAULT_GIST_FILENAME;
-    syncManager.refreshIdleStatus();
-    showToast('已清除本地云同步配置');
-  });
-
-  // Word note inline editors (card back face & quiz stage)
+  // Word note inline editors
   els.backNoteSection.addEventListener('click', (e) => e.stopPropagation());
   els.backNoteDisplay.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1479,252 +1669,173 @@ function bindEvents() {
     await saveCurrentWordNote(els.quizNoteInput.value);
   });
 
-  // SEEOS Inbox modal triggers & actions
-  els.openSeeosBtn.addEventListener('click', openSeeosModal);
-  els.settingsOpenSeeosBtn.addEventListener('click', () => {
-    closeModal(els.settingsModal);
-    openSeeosModal();
+  // Import modal
+  els.importTextarea.addEventListener('input', renderImportPreview);
+  els.importDateInput.addEventListener('change', renderImportPreview);
+  els.fillSamplePasteBtn.addEventListener('click', () => {
+    els.importTextarea.value = SAMPLE_PASTE_TEXT;
+    renderImportPreview();
+  });
+  els.clearPasteBtn.addEventListener('click', () => {
+    els.importTextarea.value = '';
+    renderImportPreview();
+    els.importTextarea.focus();
+  });
+  els.confirmImportBtn.addEventListener('click', confirmImportWords);
+
+  // Sync modal
+  els.toggleTokenVisibilityBtn.addEventListener('click', () => {
+    const isHidden = els.gistTokenInput.type === 'password';
+    els.gistTokenInput.type = isHidden ? 'text' : 'password';
+    els.toggleTokenVisibilityBtn.textContent = isHidden ? '隐藏' : '显示';
   });
 
-  document.querySelectorAll('[data-seeos-cat]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setSeeosCategoryUI(btn.dataset.seeosCat);
-    });
+  els.createGistBtn.addEventListener('click', async () => {
+    const token = els.gistTokenInput.value.trim();
+    if (!token) {
+      showToast('请先填写 GitHub 令牌');
+      els.gistTokenInput.focus();
+      return;
+    }
+    const filename = els.gistFilenameInput.value.trim() || DEFAULT_GIST_FILENAME;
+    els.createGistBtn.disabled = true;
+    els.createGistBtn.textContent = '创建中...';
+    try {
+      const created = await syncManager.createPrivateGist(token, filename);
+      els.gistIdInput.value = created.gistId;
+      showToast('已新建私有 Gist');
+    } catch (err) {
+      showToast(err?.message || '创建 Gist 失败');
+    } finally {
+      els.createGistBtn.disabled = false;
+      els.createGistBtn.textContent = '新建私有 Gist';
+    }
   });
 
-  els.seeosDailyNoteInput.addEventListener('input', () => {
-    refreshSeeosPreview();
-  });
-  els.seeosDailyNoteInput.addEventListener('blur', () => {
-    saveCurrentDailyNote(els.seeosDailyNoteInput.value);
-  });
-  els.seeosResetPreviewBtn.addEventListener('click', () => {
-    refreshSeeosPreview();
-    showToast('已按当前学习进度与笔记重新汇总');
+  els.saveSyncConfigBtn.addEventListener('click', async () => {
+    const token = els.gistTokenInput.value.trim();
+    const gistId = extractGistId(els.gistIdInput.value);
+    const filename = els.gistFilenameInput.value.trim() || DEFAULT_GIST_FILENAME;
+
+    if (!token || !gistId) {
+      showToast('请完整填写令牌与 Gist ID');
+      return;
+    }
+
+    state.gistConfig = saveGistConfig({ token, gistId, filename });
+    els.gistIdInput.value = gistId;
+    const res = await syncManager.syncNow({ reason: 'config-save', forcePushIfPending: true });
+    if (res.ok) {
+      showToast('配置已保存并完成同步');
+      closeModal(els.syncModal);
+    } else if (res.error) {
+      showToast(res.error);
+    }
   });
 
+  els.clearGistConfigBtn.addEventListener('click', () => {
+    clearGistConfig();
+    state.gistConfig = loadGistConfig();
+    els.gistTokenInput.value = '';
+    els.gistIdInput.value = '';
+    els.gistFilenameInput.value = DEFAULT_GIST_FILENAME;
+    syncManager.refreshIdleStatus();
+    showToast('已清除云同步配置');
+  });
+
+  // Direct SEEOS modal
   els.toggleSeeosTokenBtn.addEventListener('click', () => {
     const isHidden = els.seeosTokenInput.type === 'password';
     els.seeosTokenInput.type = isHidden ? 'text' : 'password';
     els.toggleSeeosTokenBtn.textContent = isHidden ? '隐藏' : '显示';
   });
-
   els.saveSeeosConfigBtn.addEventListener('click', () => {
     const baseUrl = normalizeSeeosBaseUrl(els.seeosUrlInput.value);
     const token = els.seeosTokenInput.value.trim();
     if (!baseUrl || !token) {
-      showToast('请完整填写 SEEOS 服务地址与 Token');
+      showToast('请填写地址与 Token');
       return;
     }
-    state.seeosConfig = saveSeeosConfig({
-      baseUrl,
-      token,
-      defaultCategory: state.seeosCategory,
-    });
-    els.seeosUrlInput.value = baseUrl;
-    els.seeosConfigDetails.open = false;
-    showToast('SEEOS 连接配置已保存在本设备');
+    state.seeosConfig = saveSeeosConfig({ baseUrl, token });
+    closeModal(els.seeosModal);
+    showToast('本机直连配置已保存');
   });
-
   els.clearSeeosConfigBtn.addEventListener('click', () => {
     clearSeeosConfig();
     state.seeosConfig = loadSeeosConfig();
     els.seeosUrlInput.value = '';
     els.seeosTokenInput.value = '';
-    showToast('已清除本地 SEEOS 连接配置');
+    showToast('已清除本机直连配置');
   });
 
-  els.seeosCopyBtn.addEventListener('click', async () => {
-    await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
-    const text = els.seeosBodyTextarea.value.trim();
-    if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast('已复制复盘素材，可直接粘贴给 Muse 或 Inbox');
-    } catch {
-      els.seeosBodyTextarea.select();
-      document.execCommand('copy');
-      showToast('已复制复盘素材');
-    }
-  });
-
-  els.seeosQueueBtn.addEventListener('click', async () => {
-    await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
-    const raw_body = els.seeosBodyTextarea.value.trim();
-    if (!raw_body) {
-      showToast('投递正文不能为空');
-      return;
-    }
-    enqueueSeeosPayload({
-      title: els.seeosTitleInput.value.trim(),
-      raw_body,
-      event_date: els.seeosDateInput.value || getLocalDateString(),
-      category: state.seeosCategory,
-    });
-    renderSeeosOutboxIndicator();
-    closeModal(els.seeosModal);
-    showToast('已暂存至待投递队列，连上 SEEOS 后自动补投');
-  });
-
-  els.seeosFlushOutboxBtn.addEventListener('click', async () => {
-    els.seeosFlushOutboxBtn.disabled = true;
-    els.seeosFlushOutboxBtn.textContent = '补投中...';
-    try {
-      await tryAutoFlushSeeosOutbox({ silent: false });
-    } finally {
-      els.seeosFlushOutboxBtn.disabled = false;
-      els.seeosFlushOutboxBtn.textContent = '立即补投';
-    }
-  });
-
-  els.seeosSendBtn.addEventListener('click', async () => {
-    await saveCurrentDailyNote(els.seeosDailyNoteInput.value);
-
-    const payload = {
-      title: els.seeosTitleInput.value.trim(),
-      raw_body: els.seeosBodyTextarea.value.trim(),
-      event_date: els.seeosDateInput.value || getLocalDateString(),
-      category: state.seeosCategory,
-    };
-
-    if (!payload.raw_body) {
-      showToast('投递正文不能为空');
-      return;
-    }
-
-    // If user explicitly entered direct SEEOS URL + Token, save them
-    const inputUrl = normalizeSeeosBaseUrl(els.seeosUrlInput.value);
-    const inputToken = els.seeosTokenInput.value.trim();
-    if (inputUrl && inputToken) {
-      state.seeosConfig = saveSeeosConfig({
-        baseUrl: inputUrl,
-        token: inputToken,
-        defaultCategory: state.seeosCategory,
-      });
-    }
-
-    // Mode 1: Direct local SEEOS API (if explicitly configured)
-    if (isSeeosConfigured(state.seeosConfig)) {
-      els.seeosSendBtn.disabled = true;
-      els.seeosSendBtn.textContent = '直连投递中...';
-      try {
-        await postToSeeosInbox(state.seeosConfig, payload);
-        closeModal(els.seeosModal);
-        showToast('已直连投递至 SEEOS Inbox，等待晚间复盘整理');
-        return;
-      } catch (err) {
-        // Fall through to Gist Bridge if Gist sync is configured!
-        if (!syncManager.isConfigured()) {
-          showToast(err?.message || '直连失败，可点「暂存队列」或「复制文本」');
-          return;
-        }
-      } finally {
-        els.seeosSendBtn.disabled = false;
-        els.seeosSendBtn.textContent = '投递至 Inbox';
-      }
-    }
-
-    // Mode 2 (Default on iPhone & iPad): Zero-config GitHub Gist Bridge -> Linux SEEOS Inbox
-    if (syncManager.isConfigured()) {
-      els.seeosSendBtn.disabled = true;
-      els.seeosSendBtn.textContent = '投递中...';
-      try {
-        if (!Array.isArray(state.store.inboxOutbox)) {
-          state.store.inboxOutbox = [];
-        }
-        state.store.inboxOutbox.push(createInboxOutboxEntry(payload));
-        state.store.lastModified = Date.now();
-        await saveVocabStore(state.store);
-        renderSeeosOutboxIndicator();
-
-        if (navigator.onLine) {
-          const res = await syncManager.syncNow({
-            reason: 'seeos-outbox',
-            forcePushIfPending: true,
-          });
-          closeModal(els.seeosModal);
-          if (res.ok) {
-            showToast('已投递！电脑端将自动写入 SEEOS Inbox');
-          } else {
-            showToast('已记入本地队列，网络恢复后自动同步并写入 SEEOS');
-          }
-        } else {
-          syncManager.schedulePush();
-          closeModal(els.seeosModal);
-          showToast('当前离线，联网后将自动同步并写入 SEEOS Inbox');
-        }
-      } finally {
-        els.seeosSendBtn.disabled = false;
-        els.seeosSendBtn.textContent = '投递至 Inbox';
-      }
-      return;
-    }
-
-    // Neither Gist nor Direct SEEOS configured yet
-    showToast('请先配置 GitHub Gist 云同步（即可一键自动投递至电脑 SEEOS Inbox）');
-    closeModal(els.seeosModal);
-    openSyncModal();
-  });
-
-  // Local JSON backup export/import
+  // Local JSON backup
   els.exportJsonBtn.addEventListener('click', async () => {
     try {
       const result = await exportBackupFile(state.store);
-      if (!result.cancelled) {
-        showToast(`已导出备份 ${result.filename}`);
-      }
+      if (!result.cancelled) showToast(`已导出 ${result.filename}`);
     } catch {
-      showToast('导出备份失败');
+      showToast('导出失败');
     }
   });
-
   els.importJsonBtn.addEventListener('click', () => {
     els.importJsonFile.value = '';
     els.importJsonFile.click();
   });
-
   els.importJsonFile.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
-      const merged = parseAndMergeBackupJson(text, state.store);
-      state.store = merged;
+      state.store = parseAndMergeBackupJson(text, state.store);
       await persistAndScheduleSync();
       closeModal(els.settingsModal);
       renderAll();
-      showToast('JSON 备份已合并导入');
+      showToast('JSON 备份已合并');
     } catch (err) {
-      showToast(err?.message || '导入备份失败');
+      showToast(err?.message || '导入失败');
     }
   });
 
-  // Modal close buttons & backdrop click & Escape key
+  // Modal close buttons & backdrop
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const modal = document.getElementById(btn.dataset.closeModal);
       if (modal) closeModal(modal);
     });
   });
-
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) closeModal(backdrop);
     });
   });
 
-  // Keyboard shortcuts (iPad Magic Keyboard / Desktop)
+  // Global keyboard shortcuts (iPad Magic Keyboard / Desktop)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
+      els.inboxMoreMenu.hidden = true;
       document.querySelectorAll('.modal-backdrop').forEach((m) => {
         if (!m.hidden) closeModal(m);
       });
       return;
     }
 
+    if ((e.metaKey || e.altKey) && e.key === '1') {
+      e.preventDefault();
+      setActiveSpace('inbox');
+      renderAll();
+      return;
+    }
+    if ((e.metaKey || e.altKey) && e.key === '2') {
+      e.preventDefault();
+      setActiveSpace('study');
+      renderAll();
+      return;
+    }
+
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
     if (Array.from(document.querySelectorAll('.modal-backdrop')).some((m) => !m.hidden)) return;
+    if (state.activeSpace !== 'study') return;
 
     if (e.key === 'ArrowRight') {
       e.preventDefault();
@@ -1748,15 +1859,13 @@ function bindEvents() {
 }
 
 /* ==========================================================================
-   Service Worker Registration & App Bootstrap
+   Service Worker & Bootstrap
    ========================================================================== */
 
 function registerServiceWorker() {
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {
-        // Ignore registration errors on non-HTTPS local preview if any
-      });
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     });
   }
 }
@@ -1775,29 +1884,23 @@ async function init() {
     state.activeDate = active[0]?.date || getLocalDateString();
   }
 
+  hydrateInboxDraftUI();
   bindEvents();
+  setActiveSpace(state.settings.activeSpace || 'inbox');
   renderAll();
   registerServiceWorker();
 
   syncManager.attachLifecycleListeners();
   syncManager.refreshIdleStatus();
-  renderSeeosOutboxIndicator();
 
-  // Auto-pull from GitHub Gist on startup if configured
   if (syncManager.isConfigured() && navigator.onLine) {
     syncManager.syncNow({ reason: 'startup', forcePushIfPending: true }).catch(() => {});
   }
 
-  // Auto-flush any queued SEEOS Inbox items on startup / online / visibility return
-  tryAutoFlushSeeosOutbox({ silent: true }).catch(() => {});
-  window.addEventListener('online', () => {
-    tryAutoFlushSeeosOutbox({ silent: true }).catch(() => {});
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      tryAutoFlushSeeosOutbox({ silent: true }).catch(() => {});
-    }
-  });
+  // Silently flush any legacy local outbox items if direct local SEEOS is configured
+  if (isSeeosConfigured(state.seeosConfig) && navigator.onLine) {
+    flushSeeosOutbox(state.seeosConfig).catch(() => {});
+  }
 }
 
 init();
