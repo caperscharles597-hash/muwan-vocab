@@ -17,6 +17,7 @@ const DIST = path.join(ROOT, 'dist');
 
 const COPY_ITEMS = [
   '.nojekyll',
+  'favicon.ico',
   'index.html',
   'manifest.json',
   'sw.js',
@@ -83,7 +84,7 @@ function main() {
   const manifestPath = path.join(DIST, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   for (const icon of manifest.icons || []) {
-    const iconFile = path.join(DIST, icon.src.replace(/^\.\//, ''));
+    const iconFile = path.join(DIST, icon.src.replace(/^\.\//, '').replace(/\?.*$/, ''));
     if (!fs.existsSync(iconFile) || fs.statSync(iconFile).size === 0) {
       throw new Error(`Manifest icon missing or empty: ${icon.src}`);
     }
@@ -97,7 +98,7 @@ function main() {
   const declaredAssets = Array.from(assetsMatch[1].matchAll(/'([^']+)'/g)).map((m) => m[1]);
   for (const asset of declaredAssets) {
     if (asset === './') continue;
-    const target = path.join(DIST, asset.replace(/^\.\//, ''));
+    const target = path.join(DIST, asset.replace(/^\.\//, '').replace(/\?.*$/, ''));
     if (!fs.existsSync(target) || fs.statSync(target).size === 0) {
       throw new Error(`Service Worker precache asset missing or empty: ${asset}`);
     }

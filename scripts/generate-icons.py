@@ -95,22 +95,29 @@ def write_svg_favicon() -> None:
   <polygon points="{right_str}" fill="#EAE3D2"/>
 </svg>
 """
+    (ICONS_DIR / "venrin-vk.svg").write_text(svg, encoding="utf-8")
     (ICONS_DIR / "favicon.svg").write_text(svg, encoding="utf-8")
 
 
 def main() -> None:
     targets = [
-        ("apple-touch-icon.png", 180, False),
-        ("icon-192.png", 192, False),
-        ("icon-512.png", 512, False),
-        ("icon-maskable-512.png", 512, True),
-        ("favicon-32.png", 32, False),
+        (("venrin-vk-180.png", "apple-touch-icon.png"), 180, False),
+        (("venrin-vk-192.png", "icon-192.png"), 192, False),
+        (("venrin-vk-512.png", "icon-512.png"), 512, False),
+        (("venrin-vk-maskable-512.png", "icon-maskable-512.png"), 512, True),
+        (("venrin-vk-32.png", "favicon-32.png"), 32, False),
     ]
-    for filename, size, maskable in targets:
+    icon_32 = None
+    for filenames, size, maskable in targets:
         icon = render_icon(size, maskable=maskable)
-        icon.save(ICONS_DIR / filename, format="PNG", optimize=True)
+        if size == 32:
+            icon_32 = icon
+        for filename in filenames:
+            icon.save(ICONS_DIR / filename, format="PNG", optimize=True)
+    if icon_32 is not None:
+        icon_32.save(ROOT / "favicon.ico", format="ICO", sizes=[(32, 32)])
     write_svg_favicon()
-    print(f"Generated {len(targets)} Venrin VK PNG icons and favicon.svg in {ICONS_DIR}")
+    print(f"Generated versioned venrin-vk icons, legacy aliases, and favicon.ico in {ROOT}")
 
 
 if __name__ == "__main__":

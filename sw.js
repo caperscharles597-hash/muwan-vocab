@@ -1,9 +1,10 @@
-const CACHE_VERSION = 'venrin-v3.3.0';
+const CACHE_VERSION = 'venrin-v3.4.0';
 const FONT_CACHE = 'venrin-fonts-v1';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './favicon.ico',
   './css/styles.css',
   './js/app.js',
   './js/parser.js',
@@ -12,17 +13,25 @@ const APP_SHELL_ASSETS = [
   './js/seeos.js',
   './js/speech.js',
   './js/sample-data.js',
-  './icons/favicon.svg',
-  './icons/favicon-32.png',
-  './icons/apple-touch-icon.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/venrin-vk.svg',
+  './icons/venrin-vk-32.png',
+  './icons/venrin-vk-180.png',
+  './icons/venrin-vk-192.png',
+  './icons/venrin-vk-512.png',
+  './icons/venrin-vk-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL_ASSETS))
+    caches.open(CACHE_VERSION).then((cache) =>
+      Promise.all(
+        APP_SHELL_ASSETS.map((url) =>
+          fetch(new Request(url, { cache: 'reload' }))
+            .then((res) => (res && res.ok ? cache.put(url, res) : null))
+            .catch(() => null)
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
