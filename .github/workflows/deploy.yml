@@ -9,6 +9,7 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write
 
 concurrency:
   group: "pages"
@@ -34,6 +35,24 @@ jobs:
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
+
+      - name: Clear stale Pages artifacts (re-run safe)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ids=$(gh api --paginate \
+            "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+            --jq '.artifacts[] | select(.name == "github-pages") | .id') || true
+          if [ -z "${ids}" ]; then
+            echo "No stale github-pages artifacts for this run."
+            exit 0
+          fi
+          for id in ${ids}; do
+            echo "Deleting stale github-pages artifact ${id}"
+            gh api -X DELETE \
+              "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts/${id}" >/dev/null
+          done
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
