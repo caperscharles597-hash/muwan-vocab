@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'venrin-f3745dc543';
+const CACHE_VERSION = 'venrin-a8637dff61';
 const FONT_CACHE = 'venrin-fonts-v1';
 const APP_SHELL_ASSETS = [
   './',
@@ -13,12 +13,11 @@ const APP_SHELL_ASSETS = [
   './js/seeos.js',
   './js/speech.js',
   './js/sample-data.js',
-  './icons/venrin-vk.svg',
-  './icons/venrin-vk-32.png',
-  './icons/venrin-vk-180.png',
-  './icons/venrin-vk-192.png',
-  './icons/venrin-vk-512.png',
-  './icons/venrin-vk-maskable-512.png'
+  './icons/venrin-logo-32.png',
+  './icons/venrin-logo-180.png',
+  './icons/venrin-logo-192.png',
+  './icons/venrin-logo-512.png',
+  './icons/venrin-logo-maskable-512.png'
 ];
 
 self.addEventListener('install', (event) => {

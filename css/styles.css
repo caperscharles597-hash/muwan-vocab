@@ -247,6 +247,14 @@ body[data-space="study"] .space-inbox {
   display: block;
 }
 
+.vk-mark-img {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 5px;
+  object-fit: cover;
+  animation: fadeUpSoft 420ms var(--expo-out) both;
+}
+
 .vk-mark .vk-left {
   animation: vkLeftSettle 540ms var(--expo-out) both;
 }
