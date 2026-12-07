@@ -25,6 +25,7 @@ BRIDGE_ENV_PATH = CONFIG_DIR / "bridge.env"
 LEGACY_BRIDGE_ENV_PATH = LEGACY_CONFIG_DIR / "bridge.env"
 DELIVERED_LEDGER_PATH = CONFIG_DIR / "delivered_ids.json"
 LEGACY_DELIVERED_LEDGER_PATH = LEGACY_CONFIG_DIR / "delivered_ids.json"
+ETAG_PATH = CONFIG_DIR / "gist_etag.txt"
 SEEOS_ENV_PATH = Path.home() / ".local" / "share" / "seeos-web" / ".env"
 
 DEFAULT_GIST_FILENAME = "venrin_data.json"
@@ -79,14 +80,48 @@ def http_json(url: str, *, method: str = "GET", headers: dict[str, str], body: d
         return json.loads(raw) if raw.strip() else {}
 
 
-def fetch_gist_payloads(token: str, gist_id: str, preferred_filename: str) -> list[tuple[str, dict]]:
-    url = f"https://api.github.com/gists/{gist_id}?_t={int(time.time() * 1000)}"
+def load_etag() -> str:
+    try:
+        return ETAG_PATH.read_text(encoding="utf-8").strip() if ETAG_PATH.exists() else ""
+    except Exception:
+        return ""
+
+
+def save_etag(etag: str) -> None:
+    if not etag:
+        return
+    try:
+        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        ETAG_PATH.write_text(etag.strip(), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def fetch_gist_payloads(
+    token: str, gist_id: str, preferred_filename: str, *, use_etag: bool = False
+) -> tuple[list[tuple[str, dict]] | None, str]:
+    url = f"https://api.github.com/gists/{gist_id}"
     headers = {
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
-        "User-Agent": "venrin-seeos-bridge/2.1",
+        "User-Agent": "venrin-seeos-bridge/2.2",
     }
-    gist = http_json(url, headers=headers)
+    if use_etag:
+        cached_etag = load_etag()
+        if cached_etag:
+            headers["If-None-Match"] = cached_etag
+
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            new_etag = resp.headers.get("ETag") or ""
+            raw = resp.read().decode("utf-8")
+            gist = json.loads(raw) if raw.strip() else {}
+    except urllib.error.HTTPError as exc:
+        if exc.code == 304:
+            return None, ""  # Unchanged since last check (0 payload, 0 rate-limit cost)
+        raise
+
     files = gist.get("files") or {}
 
     candidates: list[str] = []
@@ -103,7 +138,7 @@ def fetch_gist_payloads(token: str, gist_id: str, preferred_filename: str) -> li
         if file_obj.get("truncated") and file_obj.get("raw_url"):
             raw_req = urllib.request.Request(
                 f"{file_obj['raw_url']}?_t={int(time.time() * 1000)}",
-                headers={"User-Agent": "venrin-seeos-bridge/2.1"},
+                headers={"User-Agent": "venrin-seeos-bridge/2.2"},
             )
             with urllib.request.urlopen(raw_req, timeout=20) as resp:
                 content = resp.read().decode("utf-8")
@@ -112,7 +147,7 @@ def fetch_gist_payloads(token: str, gist_id: str, preferred_filename: str) -> li
         parsed = json.loads(content)
         if isinstance(parsed, dict):
             results.append((resolved_name, parsed))
-    return results
+    return results, new_etag
 
 
 def patch_gist_payload(token: str, gist_id: str, filename: str, payload: dict) -> None:
@@ -189,11 +224,15 @@ def run_once() -> int:
         print("SEEOS_API_TOKEN not found in /home/kk/.local/share/seeos-web/.env", file=sys.stderr)
         return 1
 
-    payloads = fetch_gist_payloads(gh_token, gist_id, filename)
+    payloads, latest_etag = fetch_gist_payloads(gh_token, gist_id, filename, use_etag=True)
+    if payloads is None:
+        return 0  # 304 Not Modified — nothing new in Gist
     if not payloads:
+        save_etag(latest_etag)
         return 0
 
     ledger = load_ledger()
+    all_delivered_cleanly = True
 
     for active_filename, payload in payloads:
         outbox = payload.get("inboxOutbox")
@@ -222,11 +261,12 @@ def run_once() -> int:
             try:
                 resp = post_to_local_seeos(seeos_base, seeos_token, item)
             except urllib.error.HTTPError as exc:
+                all_delivered_cleanly = False
                 print(f"SEEOS Inbox POST failed for {item_id}: HTTP {exc.code}", file=sys.stderr)
                 continue
             except Exception as exc:
                 print(f"SEEOS Inbox unreachable for {item_id}: {exc.__class__.__name__}", file=sys.stderr)
-                return 0  # Local SEEOS may still be booting; retry on next timer tick
+                return 0  # Local SEEOS may still be booting; do not save ETag so next tick retries
 
             record = {
                 "deliveredAt": int(time.time() * 1000),
@@ -241,7 +281,8 @@ def run_once() -> int:
             continue
 
         # Re-fetch latest Gist before PATCH so concurrent word list changes on iPhone/iPad are preserved
-        refreshed = dict(fetch_gist_payloads(gh_token, gist_id, active_filename))
+        refreshed_list, _ = fetch_gist_payloads(gh_token, gist_id, active_filename, use_etag=False)
+        refreshed = dict(refreshed_list or [])
         latest = refreshed.get(active_filename) or payload
         latest_outbox = latest.get("inboxOutbox")
         if isinstance(latest_outbox, list):
@@ -256,6 +297,10 @@ def run_once() -> int:
                     max_ts = max(max_ts, int(rec["deliveredAt"]))
             latest["lastModified"] = max_ts
             patch_gist_payload(gh_token, gist_id, active_filename, latest)
+            latest_etag = ""  # Gist just changed via PATCH; let next tick capture fresh ETag
+
+    if all_delivered_cleanly and latest_etag:
+        save_etag(latest_etag)
 
     return 0
 
