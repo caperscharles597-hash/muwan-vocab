@@ -115,11 +115,12 @@ EOF
 
 cat > "${SYSTEMD_DIR}/venrin-seeos-bridge.timer" <<EOF
 [Unit]
-Description=Poll Venrin Gist every 60s and deliver to local SEEOS Inbox
+Description=Poll Venrin Gist on boot and every 60s to deliver to local SEEOS Inbox
 
 [Timer]
-OnBootSec=20s
-OnUnitActiveSec=60s
+OnStartupSec=15s
+OnCalendar=*-*-* *:*:00
+AccuracySec=5s
 Persistent=true
 
 [Install]

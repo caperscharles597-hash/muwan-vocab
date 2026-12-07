@@ -79,39 +79,40 @@ def http_json(url: str, *, method: str = "GET", headers: dict[str, str], body: d
         return json.loads(raw) if raw.strip() else {}
 
 
-def fetch_gist_payload(token: str, gist_id: str, preferred_filename: str) -> tuple[dict | None, str]:
+def fetch_gist_payloads(token: str, gist_id: str, preferred_filename: str) -> list[tuple[str, dict]]:
     url = f"https://api.github.com/gists/{gist_id}?_t={int(time.time() * 1000)}"
     headers = {
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
-        "User-Agent": "venrin-seeos-bridge/2.0",
+        "User-Agent": "venrin-seeos-bridge/2.1",
     }
     gist = http_json(url, headers=headers)
     files = gist.get("files") or {}
 
-    resolved_name = preferred_filename
-    file_obj = files.get(preferred_filename)
-    if not file_obj:
-        for candidate in (DEFAULT_GIST_FILENAME, LEGACY_GIST_FILENAME):
-            if candidate in files:
-                resolved_name = candidate
-                file_obj = files[candidate]
-                break
-    if not file_obj:
-        return None, resolved_name
+    candidates: list[str] = []
+    for name in (preferred_filename, DEFAULT_GIST_FILENAME, LEGACY_GIST_FILENAME):
+        if name and name not in candidates and name in files:
+            candidates.append(name)
 
-    content = file_obj.get("content") or ""
-    if file_obj.get("truncated") and file_obj.get("raw_url"):
-        raw_req = urllib.request.Request(
-            f"{file_obj['raw_url']}?_t={int(time.time() * 1000)}",
-            headers={"User-Agent": "venrin-seeos-bridge/2.0"},
-        )
-        with urllib.request.urlopen(raw_req, timeout=20) as resp:
-            content = resp.read().decode("utf-8")
-    if not content.strip():
-        return None, resolved_name
-    parsed = json.loads(content)
-    return (parsed if isinstance(parsed, dict) else None), resolved_name
+    results: list[tuple[str, dict]] = []
+    for resolved_name in candidates:
+        file_obj = files.get(resolved_name)
+        if not file_obj:
+            continue
+        content = file_obj.get("content") or ""
+        if file_obj.get("truncated") and file_obj.get("raw_url"):
+            raw_req = urllib.request.Request(
+                f"{file_obj['raw_url']}?_t={int(time.time() * 1000)}",
+                headers={"User-Agent": "venrin-seeos-bridge/2.1"},
+            )
+            with urllib.request.urlopen(raw_req, timeout=20) as resp:
+                content = resp.read().decode("utf-8")
+        if not content.strip():
+            continue
+        parsed = json.loads(content)
+        if isinstance(parsed, dict):
+            results.append((resolved_name, parsed))
+    return results
 
 
 def patch_gist_payload(token: str, gist_id: str, filename: str, payload: dict) -> None:
@@ -188,64 +189,73 @@ def run_once() -> int:
         print("SEEOS_API_TOKEN not found in /home/kk/.local/share/seeos-web/.env", file=sys.stderr)
         return 1
 
-    payload, active_filename = fetch_gist_payload(gh_token, gist_id, filename)
-    if not payload:
-        return 0
-
-    outbox = payload.get("inboxOutbox")
-    if not isinstance(outbox, list) or not outbox:
-        return 0
-
-    pending = [it for it in outbox if isinstance(it, dict) and it.get("id") and not it.get("deliveredAt") and str(it.get("raw_body") or "").strip()]
-    if not pending:
+    payloads = fetch_gist_payloads(gh_token, gist_id, filename)
+    if not payloads:
         return 0
 
     ledger = load_ledger()
-    newly_delivered: dict[str, dict] = {}
 
-    for item in pending:
-        item_id = str(item["id"])
-        if item_id in ledger:
-            newly_delivered[item_id] = ledger[item_id]
+    for active_filename, payload in payloads:
+        outbox = payload.get("inboxOutbox")
+        if not isinstance(outbox, list) or not outbox:
             continue
 
-        try:
-            resp = post_to_local_seeos(seeos_base, seeos_token, item)
-        except urllib.error.HTTPError as exc:
-            print(f"SEEOS Inbox POST failed for {item_id}: HTTP {exc.code}", file=sys.stderr)
+        pending = [
+            it
+            for it in outbox
+            if isinstance(it, dict)
+            and it.get("id")
+            and not it.get("deliveredAt")
+            and str(it.get("raw_body") or "").strip()
+        ]
+        if not pending:
             continue
-        except Exception as exc:
-            print(f"SEEOS Inbox unreachable for {item_id}: {exc.__class__.__name__}", file=sys.stderr)
-            return 0  # Local SEEOS may still be booting; retry on next timer tick
 
-        record = {
-            "deliveredAt": int(time.time() * 1000),
-            "seeosItemId": resp.get("id"),
-        }
-        ledger[item_id] = record
-        save_ledger(ledger)
-        newly_delivered[item_id] = record
-        print(f"Delivered {item_id} -> SEEOS Inbox ({record['seeosItemId']})")
+        newly_delivered: dict[str, dict] = {}
 
-    if not newly_delivered:
-        return 0
+        for item in pending:
+            item_id = str(item["id"])
+            if item_id in ledger:
+                newly_delivered[item_id] = ledger[item_id]
+                continue
 
-    # Re-fetch latest Gist before PATCH so concurrent word list changes on iPhone/iPad are preserved
-    latest, active_filename = fetch_gist_payload(gh_token, gist_id, active_filename)
-    latest = latest or payload
-    latest_outbox = latest.get("inboxOutbox")
-    if isinstance(latest_outbox, list):
-        max_ts = int(latest.get("lastModified") or 0)
-        for entry in latest_outbox:
-            eid = str(entry.get("id") or "")
-            if eid in newly_delivered:
-                rec = newly_delivered[eid]
-                entry["deliveredAt"] = rec["deliveredAt"]
-                if rec.get("seeosItemId"):
-                    entry["seeosItemId"] = rec["seeosItemId"]
-                max_ts = max(max_ts, int(rec["deliveredAt"]))
-        latest["lastModified"] = max_ts
-        patch_gist_payload(gh_token, gist_id, active_filename, latest)
+            try:
+                resp = post_to_local_seeos(seeos_base, seeos_token, item)
+            except urllib.error.HTTPError as exc:
+                print(f"SEEOS Inbox POST failed for {item_id}: HTTP {exc.code}", file=sys.stderr)
+                continue
+            except Exception as exc:
+                print(f"SEEOS Inbox unreachable for {item_id}: {exc.__class__.__name__}", file=sys.stderr)
+                return 0  # Local SEEOS may still be booting; retry on next timer tick
+
+            record = {
+                "deliveredAt": int(time.time() * 1000),
+                "seeosItemId": resp.get("id"),
+            }
+            ledger[item_id] = record
+            save_ledger(ledger)
+            newly_delivered[item_id] = record
+            print(f"Delivered {item_id} ({active_filename}) -> SEEOS Inbox ({record['seeosItemId']})")
+
+        if not newly_delivered:
+            continue
+
+        # Re-fetch latest Gist before PATCH so concurrent word list changes on iPhone/iPad are preserved
+        refreshed = dict(fetch_gist_payloads(gh_token, gist_id, active_filename))
+        latest = refreshed.get(active_filename) or payload
+        latest_outbox = latest.get("inboxOutbox")
+        if isinstance(latest_outbox, list):
+            max_ts = int(latest.get("lastModified") or 0)
+            for entry in latest_outbox:
+                eid = str(entry.get("id") or "")
+                if eid in newly_delivered:
+                    rec = newly_delivered[eid]
+                    entry["deliveredAt"] = rec["deliveredAt"]
+                    if rec.get("seeosItemId"):
+                        entry["seeosItemId"] = rec["seeosItemId"]
+                    max_ts = max(max_ts, int(rec["deliveredAt"]))
+            latest["lastModified"] = max_ts
+            patch_gist_payload(gh_token, gist_id, active_filename, latest)
 
     return 0
 
