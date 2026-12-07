@@ -79,6 +79,7 @@ function main() {
     `const CACHE_VERSION = 'venrin-${buildHash}';`
   );
   fs.writeFileSync(swPath, stampedSw, 'utf8');
+  fs.writeFileSync(path.join(ROOT, 'sw.js'), stampedSw, 'utf8');
 
   // Validate manifest.json
   const manifestPath = path.join(DIST, 'manifest.json');
