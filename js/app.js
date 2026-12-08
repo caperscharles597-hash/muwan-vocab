@@ -17,6 +17,7 @@ import {
   saveVocabStore,
 } from './storage.js';
 import { DEFAULT_GIST_FILENAME, extractGistId, SyncManager } from './sync.js';
+import { registerGlobalShortcuts, shouldIgnoreShortcut } from './shortcuts.js';
 import {
   clearSeeosConfig,
   createInboxOutboxEntry,
@@ -1619,10 +1620,10 @@ function bindEvents() {
   });
 
   els.cardFlipper.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
+    if (e.target !== els.cardFlipper || shouldIgnoreShortcut(e)) return;
+    if (e.key === 'Enter') {
       e.preventDefault();
-      state.isFlipped = !state.isFlipped;
-      els.cardFlipper.classList.toggle('is-flipped', state.isFlipped);
+      toggleFlashcardFlip();
     }
   });
 
@@ -1872,51 +1873,65 @@ function bindEvents() {
     });
   });
 
-  // Global keyboard shortcuts (iPad Magic Keyboard / Desktop)
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
+  // Global keyboard shortcuts (isolated module: js/shortcuts.js)
+  initGlobalShortcuts();
+}
+
+function toggleFlashcardFlip() {
+  state.isFlipped = !state.isFlipped;
+  els.cardFlipper.classList.toggle('is-flipped', state.isFlipped);
+}
+
+function isStudyBrowseReady() {
+  if (state.activeSpace !== 'study') return false;
+  return !Array.from(document.querySelectorAll('.modal-backdrop')).some((m) => !m.hidden);
+}
+
+function initGlobalShortcuts() {
+  registerGlobalShortcuts({
+    closeModals: () => {
       document.querySelectorAll('.modal-backdrop').forEach((m) => {
         if (!m.hidden) closeModal(m);
       });
-      return;
-    }
-
-    if ((e.metaKey || e.altKey) && e.key === '1') {
+    },
+    switchToInbox: (e) => {
       e.preventDefault();
       setActiveSpace('inbox');
       renderAll();
-      return;
-    }
-    if ((e.metaKey || e.altKey) && e.key === '2') {
+    },
+    switchToStudy: (e) => {
       e.preventDefault();
       setActiveSpace('study');
       renderAll();
-      return;
-    }
-
-    const activeTag = document.activeElement?.tagName;
-    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
-    if (Array.from(document.querySelectorAll('.modal-backdrop')).some((m) => !m.hidden)) return;
-    if (state.activeSpace !== 'study') return;
-
-    if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      navigateWord(1);
-    } else if (e.key === 'ArrowLeft') {
+    },
+    prevWord: (e) => {
+      if (!isStudyBrowseReady()) return;
       e.preventDefault();
       navigateWord(-1);
-    } else if (e.key === ' ' && state.mode === 'flashcard') {
+    },
+    nextWord: (e) => {
+      if (!isStudyBrowseReady()) return;
       e.preventDefault();
-      state.isFlipped = !state.isFlipped;
-      els.cardFlipper.classList.toggle('is-flipped', state.isFlipped);
-    } else if (e.key.toLowerCase() === 'r') {
+      navigateWord(1);
+    },
+    flipCard: (e) => {
+      if (!isStudyBrowseReady() || state.mode !== 'flashcard') return;
+      e.preventDefault();
+      toggleFlashcardFlip();
+    },
+    markReview: () => {
+      if (!isStudyBrowseReady()) return;
       setWordStatus('review');
-    } else if (e.key.toLowerCase() === 'm') {
+    },
+    markMastered: () => {
+      if (!isStudyBrowseReady()) return;
       setWordStatus('mastered');
-    } else if (e.key.toLowerCase() === 's') {
+    },
+    speakWord: () => {
+      if (!isStudyBrowseReady()) return;
       const w = getCurrentWord();
       if (w) speakText(w.word, { accent: state.settings.accent });
-    }
+    },
   });
 }
 
