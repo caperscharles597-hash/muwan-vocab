@@ -7,6 +7,7 @@ import {
   getActiveSleepForDate,
   mergeMetricsStore,
   normalizeSleepEntry,
+  parseShortcutSleepPayload,
 } from '../js/metrics.js';
 
 test('computeSleepDurationMinutes handles overnight and same-day ranges', () => {
@@ -83,4 +84,24 @@ test('mergeMetricsStore merges per-day sleep by latest updatedAt and preserves f
 test('METRICS_CONFIG defaults to isolated venrin_metrics.json and enabled true', () => {
   assert.equal(METRICS_CONFIG.enabled, true);
   assert.equal(METRICS_CONFIG.gistFilename, 'venrin_metrics.json');
+  assert.equal(METRICS_CONFIG.shortcutSleepFilename, 'venrin_sleep_latest.json');
+});
+
+test('parseShortcutSleepPayload handles flat minutes, raw seconds from Shortcuts, and date formats', () => {
+  const res1 = parseShortcutSleepPayload(
+    { date: '2026/12/11', minutes: 450 },
+    { fallbackUpdatedAt: 5000 }
+  );
+  assert.equal(res1.date, '2026-12-11');
+  assert.equal(res1.sleep.durationMinutes, 450);
+  assert.equal(res1.sleep.source, 'shortcut');
+  assert.equal(res1.sleep.updatedAt, 5000);
+
+  // Raw seconds (> 1440) auto-converted to minutes
+  const res2 = parseShortcutSleepPayload(
+    { minutes: 27000 },
+    { fallbackDate: '2026-12-11', fallbackUpdatedAt: 6000 }
+  );
+  assert.equal(res2.date, '2026-12-11');
+  assert.equal(res2.sleep.durationMinutes, 450);
 });

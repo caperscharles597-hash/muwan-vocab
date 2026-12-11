@@ -2036,18 +2036,9 @@ function initSleepModule() {
   const buildShortcutSchemaSample = (dateStr) =>
     JSON.stringify(
       {
-        schemaVersion: 1,
-        app: 'venrin-metrics',
-        updatedAt: Date.now(),
-        days: {
-          [dateStr]: {
-            sleep: {
-              durationMinutes: 450,
-              bedtime: '23:30',
-              wakeTime: '07:00',
-              source: 'shortcut',
-              updatedAt: Date.now(),
-            },
+        files: {
+          'venrin_sleep_latest.json': {
+            content: `{"date":"${dateStr}","minutes":450,"source":"shortcut"}`,
           },
         },
       },

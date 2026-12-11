@@ -17,6 +17,9 @@ export const METRICS_CONFIG = {
   // 独立存于同一个私有 Gist 中的指标文件名（与 venrin_data.json 彻底隔离）
   gistFilename: 'venrin_metrics.json',
 
+  // iPhone 快捷指令极简平铺上报文件（前端自动吸收并合并进 venrin_metrics.json）
+  shortcutSleepFilename: 'venrin_sleep_latest.json',
+
   // 本机缓存键
   storageKey: 'venrin.metrics.v1',
 
@@ -209,7 +212,58 @@ export function formatSleepSourceLabel(source) {
 }
 
 /**
+ * Parse a flat iPhone Shortcut payload (`venrin_sleep_latest.json`) into `{ date, sleep }`.
+ * Accepts `minutes`, `durationMinutes`, `hours`, `seconds`, or `bedtime`+`wakeTime`.
+ */
+export function parseShortcutSleepPayload(raw, { fallbackDate = '', fallbackUpdatedAt = 0 } = {}) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  let dateStr = '';
+  if (typeof raw.date === 'string' && raw.date.trim()) {
+    const m = raw.date.trim().match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if (m) {
+      dateStr = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    }
+  }
+  if (!dateStr) dateStr = fallbackDate;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+
+  let durationMinutes = Number(raw.durationMinutes ?? raw.minutes);
+  if (!Number.isFinite(durationMinutes) || durationMinutes <= 0) {
+    if (Number.isFinite(Number(raw.seconds)) && Number(raw.seconds) > 0) {
+      durationMinutes = Math.round(Number(raw.seconds) / 60);
+    } else if (Number.isFinite(Number(raw.hours)) && Number(raw.hours) > 0) {
+      durationMinutes = Math.round(Number(raw.hours) * 60);
+    }
+  } else if (durationMinutes > 24 * 60) {
+    // Shortcuts "统计" on raw Apple Health durations sometimes outputs seconds
+    durationMinutes = Math.round(durationMinutes / 60);
+  }
+
+  const parsedTs =
+    typeof raw.updatedAt === 'number'
+      ? raw.updatedAt
+      : typeof raw.updatedAt === 'string' && raw.updatedAt.trim()
+        ? Date.parse(raw.updatedAt)
+        : 0;
+  const updatedAt = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : fallbackUpdatedAt || Date.now();
+
+  const sleep = normalizeSleepEntry({
+    durationMinutes,
+    bedtime: raw.bedtime || '',
+    wakeTime: raw.wakeTime || '',
+    note: raw.note || '',
+    source: raw.source || 'shortcut',
+    updatedAt,
+  });
+
+  if (!sleep) return null;
+  return { date: dateStr, sleep };
+}
+
+/**
  * Sync `venrin_metrics.json` independently with the user's configured private GitHub Gist.
+ * Also ingests flat `venrin_sleep_latest.json` pushed by iPhone Shortcuts.
  * Never reads or modifies `venrin_data.json`.
  */
 export async function syncMetricsWithGist(gistConfig, localStore, { pushIfNeeded = true } = {}) {
@@ -223,6 +277,7 @@ export async function syncMetricsWithGist(gistConfig, localStore, { pushIfNeeded
 
   const gistId = extractGistId(gistConfig.gistId);
   const filename = METRICS_CONFIG.gistFilename;
+  const shortcutFilename = METRICS_CONFIG.shortcutSleepFilename;
 
   const res = await fetch(`${GITHUB_API_BASE}/${encodeURIComponent(gistId)}?_t=${Date.now()}`, {
     method: 'GET',
@@ -238,17 +293,51 @@ export async function syncMetricsWithGist(gistConfig, localStore, { pushIfNeeded
   }
 
   const gist = await res.json();
-  const file = gist?.files?.[filename];
-  let remoteStore = null;
-
-  if (file) {
-    let rawContent = file.content || '';
-    if (file.truncated && file.raw_url) {
-      const rawRes = await fetch(`${file.raw_url}?_t=${Date.now()}`, { cache: 'no-store' });
+  const readGistJsonFile = async (f) => {
+    if (!f) return null;
+    let rawContent = f.content || '';
+    if (f.truncated && f.raw_url) {
+      const rawRes = await fetch(`${f.raw_url}?_t=${Date.now()}`, { cache: 'no-store' });
       if (rawRes.ok) rawContent = await rawRes.text();
     }
-    if (rawContent.trim()) {
-      remoteStore = JSON.parse(rawContent);
+    if (!rawContent.trim()) return null;
+    try {
+      return JSON.parse(rawContent);
+    } catch {
+      return null;
+    }
+  };
+
+  const file = gist?.files?.[filename];
+  let remoteStore = await readGistJsonFile(file);
+
+  // Ingest flat iPhone Shortcut payload (`venrin_sleep_latest.json`) if present
+  const shortcutRaw = await readGistJsonFile(gist?.files?.[shortcutFilename]);
+  if (shortcutRaw) {
+    const gistUpdatedMs = Date.parse(gist?.updated_at || '') || Date.now();
+    const now = new Date();
+    const todayFallback = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const parsedShortcut = parseShortcutSleepPayload(shortcutRaw, {
+      fallbackDate: todayFallback,
+      fallbackUpdatedAt: gistUpdatedMs,
+    });
+    if (parsedShortcut) {
+      const baseRemote = remoteStore && typeof remoteStore === 'object' ? remoteStore : createEmptyMetricsStore();
+      const existingDay = baseRemote.days?.[parsedShortcut.date] || {};
+      const existingSleep = normalizeSleepEntry(existingDay.sleep);
+      if (!existingSleep || parsedShortcut.sleep.updatedAt >= existingSleep.updatedAt) {
+        remoteStore = {
+          ...baseRemote,
+          updatedAt: Math.max(Number(baseRemote.updatedAt) || 0, parsedShortcut.sleep.updatedAt),
+          days: {
+            ...(baseRemote.days || {}),
+            [parsedShortcut.date]: {
+              ...existingDay,
+              sleep: parsedShortcut.sleep,
+            },
+          },
+        };
+      }
     }
   }
 
