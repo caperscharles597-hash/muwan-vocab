@@ -19,6 +19,17 @@ import {
 import { DEFAULT_GIST_FILENAME, extractGistId, SyncManager } from './sync.js';
 import { registerGlobalShortcuts, shouldIgnoreShortcut } from './shortcuts.js';
 import {
+  METRICS_CONFIG,
+  computeSleepDurationMinutes,
+  formatDurationCompact,
+  formatSleepSourceLabel,
+  getActiveSleepForDate,
+  loadMetricsStore,
+  normalizeSleepEntry,
+  saveMetricsStore,
+  syncMetricsWithGist,
+} from './metrics.js';
+import {
   clearSeeosConfig,
   createInboxOutboxEntry,
   flushSeeosOutbox,
@@ -1875,6 +1886,9 @@ function bindEvents() {
 
   // Global keyboard shortcuts (isolated module: js/shortcuts.js)
   initGlobalShortcuts();
+
+  // Sleep telemetry pilot (isolated module: js/metrics.js)
+  initSleepModule();
 }
 
 function toggleFlashcardFlip() {
@@ -1936,6 +1950,220 @@ function initGlobalShortcuts() {
 }
 
 /* ==========================================================================
+   Sleep Telemetry Pilot (Isolated Module: js/metrics.js)
+   ========================================================================== */
+
+let metricsStore = loadMetricsStore();
+
+function renderSleepBento() {
+  const card = document.getElementById('bento-sleep-card');
+  if (!card) return;
+  if (!METRICS_CONFIG.enabled) {
+    card.hidden = true;
+    return;
+  }
+  card.hidden = false;
+
+  const today = getLocalDateString();
+  const sleep = getActiveSleepForDate(metricsStore, today);
+  const statusEl = document.getElementById('bento-sleep-status');
+  const metricEl = document.getElementById('bento-sleep-metric');
+  const barEl = document.getElementById('bento-sleep-bar');
+  const subEl = document.getElementById('bento-sleep-sub');
+
+  if (!sleep) {
+    if (statusEl) {
+      statusEl.textContent = '未记录';
+      statusEl.dataset.tone = '';
+    }
+    if (metricEl) metricEl.textContent = '—';
+    if (barEl) barEl.style.width = '0%';
+    if (subEl) subEl.textContent = '点击记录昨晚睡眠或配置 iPhone 快捷指令';
+    return;
+  }
+
+  const pct = Math.min(100, Math.round((sleep.durationMinutes / METRICS_CONFIG.sleepGoalMinutes) * 100));
+  if (statusEl) {
+    statusEl.textContent = formatSleepSourceLabel(sleep.source);
+    statusEl.dataset.tone = 'live';
+  }
+  if (metricEl) metricEl.textContent = formatDurationCompact(sleep.durationMinutes);
+  if (barEl) barEl.style.width = `${pct}%`;
+  if (subEl) {
+    const range = sleep.bedtime && sleep.wakeTime ? `${sleep.bedtime} → ${sleep.wakeTime}` : '今日已记录';
+    subEl.textContent = sleep.note ? `${range} · ${sleep.note}` : `${range} · 点击更新`;
+  }
+}
+
+async function syncSleepMetrics({ silent = true } = {}) {
+  if (!METRICS_CONFIG.enabled) return;
+  try {
+    const res = await syncMetricsWithGist(state.gistConfig, metricsStore, { pushIfNeeded: true });
+    if (res.ok && res.store) {
+      metricsStore = res.store;
+      renderSleepBento();
+    }
+  } catch (err) {
+    if (!silent) showToast(err?.message || '睡眠同步失败');
+  }
+}
+
+function initSleepModule() {
+  const card = document.getElementById('bento-sleep-card');
+  const modal = document.getElementById('sleep-modal');
+  if (!card || !modal) return;
+
+  if (!METRICS_CONFIG.enabled) {
+    card.hidden = true;
+    return;
+  }
+
+  const dateInput = document.getElementById('sleep-date-input');
+  const bedtimeInput = document.getElementById('sleep-bedtime-input');
+  const wakeInput = document.getElementById('sleep-waketime-input');
+  const noteInput = document.getElementById('sleep-note-input');
+  const previewEl = document.getElementById('sleep-duration-preview');
+  const sampleEl = document.getElementById('sleep-shortcut-sample');
+  const copySchemaBtn = document.getElementById('copy-sleep-schema-btn');
+  const saveBtn = document.getElementById('save-sleep-btn');
+  const clearBtn = document.getElementById('clear-sleep-btn');
+
+  const updateDurationPreview = () => {
+    const mins = computeSleepDurationMinutes(bedtimeInput.value, wakeInput.value);
+    previewEl.textContent = formatDurationCompact(mins);
+  };
+
+  const buildShortcutSchemaSample = (dateStr) =>
+    JSON.stringify(
+      {
+        schemaVersion: 1,
+        app: 'venrin-metrics',
+        updatedAt: Date.now(),
+        days: {
+          [dateStr]: {
+            sleep: {
+              durationMinutes: 450,
+              bedtime: '23:30',
+              wakeTime: '07:00',
+              source: 'shortcut',
+              updatedAt: Date.now(),
+            },
+          },
+        },
+      },
+      null,
+      2
+    );
+
+  const hydrateSleepFormForDate = (dateStr) => {
+    const existing = getActiveSleepForDate(metricsStore, dateStr);
+    bedtimeInput.value = existing?.bedtime || '23:30';
+    wakeInput.value = existing?.wakeTime || '07:00';
+    noteInput.value = existing?.note || '';
+    updateDurationPreview();
+    if (sampleEl) sampleEl.textContent = buildShortcutSchemaSample(dateStr);
+  };
+
+  card.addEventListener('click', () => {
+    const today = getLocalDateString();
+    dateInput.value = today;
+    hydrateSleepFormForDate(today);
+    openModal(modal);
+  });
+
+  dateInput.addEventListener('change', () => {
+    if (dateInput.value) hydrateSleepFormForDate(dateInput.value);
+  });
+  bedtimeInput.addEventListener('input', updateDurationPreview);
+  wakeInput.addEventListener('input', updateDurationPreview);
+
+  copySchemaBtn?.addEventListener('click', async () => {
+    const text = sampleEl?.textContent || '';
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已复制 JSON 模板');
+    } catch {
+      showToast('复制失败，请手动长按复制');
+    }
+  });
+
+  saveBtn.addEventListener('click', async () => {
+    const dateStr = dateInput.value || getLocalDateString();
+    const durationMinutes = computeSleepDurationMinutes(bedtimeInput.value, wakeInput.value);
+    if (!durationMinutes) {
+      showToast('请填写有效的入睡与起床时间');
+      return;
+    }
+
+    const entry = normalizeSleepEntry({
+      durationMinutes,
+      bedtime: bedtimeInput.value,
+      wakeTime: wakeInput.value,
+      note: noteInput.value,
+      source: 'manual',
+      updatedAt: Date.now(),
+    });
+
+    const prevDay = metricsStore.days[dateStr] || {};
+    metricsStore = {
+      ...metricsStore,
+      updatedAt: entry.updatedAt,
+      days: {
+        ...metricsStore.days,
+        [dateStr]: {
+          ...prevDay,
+          sleep: entry,
+        },
+      },
+    };
+    saveMetricsStore(metricsStore);
+    renderSleepBento();
+    closeModal(modal);
+    showToast(`已记录睡眠 ${formatDurationCompact(entry.durationMinutes)}`);
+    await syncSleepMetrics({ silent: false });
+  });
+
+  clearBtn.addEventListener('click', async () => {
+    const dateStr = dateInput.value || getLocalDateString();
+    const now = Date.now();
+    const prevDay = metricsStore.days[dateStr] || {};
+    metricsStore = {
+      ...metricsStore,
+      updatedAt: now,
+      days: {
+        ...metricsStore.days,
+        [dateStr]: {
+          ...prevDay,
+          sleep: {
+            durationMinutes: 0,
+            bedtime: '',
+            wakeTime: '',
+            note: '',
+            source: 'manual',
+            updatedAt: now,
+            deletedAt: now,
+          },
+        },
+      },
+    };
+    saveMetricsStore(metricsStore);
+    renderSleepBento();
+    closeModal(modal);
+    showToast('已清除当日睡眠记录');
+    await syncSleepMetrics({ silent: true });
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine) {
+      syncSleepMetrics({ silent: true });
+    }
+  });
+
+  renderSleepBento();
+}
+
+/* ==========================================================================
    Service Worker & Bootstrap
    ========================================================================== */
 
@@ -1982,6 +2210,7 @@ async function init() {
 
   if (syncManager.isConfigured() && navigator.onLine) {
     syncManager.syncNow({ reason: 'startup', forcePushIfPending: true }).catch(() => {});
+    syncSleepMetrics({ silent: true }).catch(() => {});
   }
 
   // Silently flush any legacy local outbox items if direct local SEEOS is configured

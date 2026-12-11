@@ -162,8 +162,20 @@
                 <span class="bento-pill" id="bento-inbox-status">待同步</span>
               </div>
               <div class="bento-metric" id="bento-inbox-metric">0 条</div>
-              <div class="bento-foot" id="bento-inbox-sub">后续可接入屏幕使用时间</div>
+              <div class="bento-foot" id="bento-inbox-sub">已连接云端收件箱</div>
             </div>
+
+            <button type="button" class="bento-card bento-card-wide" id="bento-sleep-card">
+              <div class="bento-card-top">
+                <span class="bento-label">睡眠 · Sleep</span>
+                <span class="bento-pill" id="bento-sleep-status">未记录</span>
+              </div>
+              <div class="bento-metric" id="bento-sleep-metric">—</div>
+              <div class="bento-progress-track" aria-hidden="true">
+                <div class="bento-progress-fill" id="bento-sleep-bar" style="width: 0%"></div>
+              </div>
+              <div class="bento-foot" id="bento-sleep-sub">点击记录昨晚睡眠或配置 iPhone 快捷指令</div>
+            </button>
           </div>
 
           <!-- SEEOS-Style Zero-Clutter Capture Box -->
@@ -702,6 +714,65 @@
         <div class="modal-footer-right">
           <button type="button" class="pill-btn pill-btn-ghost" data-close-modal="seeos-modal">关闭</button>
           <button type="button" class="pill-btn pill-btn-ink" id="save-seeos-config-btn">保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 6: Sleep Telemetry Entry & iPhone Shortcuts Guide -->
+  <div class="modal-backdrop" id="sleep-modal" hidden role="dialog" aria-modal="true" aria-labelledby="sleep-modal-title" data-no-shortcut>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="sleep-modal-title">睡眠记录 · Sleep</h2>
+        <button type="button" class="circle-mini-btn" data-close-modal="sleep-modal" aria-label="关闭">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+            <path d="M18 6L6 18M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <p class="modal-hint">独立存储在私有 Gist 的 <code>venrin_metrics.json</code>，不影响词库与 Inbox，后续升级原生 HealthKit 无缝沿用。</p>
+
+        <div class="form-field">
+          <label class="field-label" for="sleep-date-input">日期</label>
+          <input type="date" id="sleep-date-input" class="ios-input">
+        </div>
+
+        <div class="sleep-time-row">
+          <div class="form-field">
+            <label class="field-label" for="sleep-bedtime-input">入睡时间</label>
+            <input type="time" id="sleep-bedtime-input" class="ios-input" value="23:30">
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="sleep-waketime-input">起床时间</label>
+            <input type="time" id="sleep-waketime-input" class="ios-input" value="07:00">
+          </div>
+        </div>
+
+        <div class="sleep-preview-bar">
+          <span>估算时长</span>
+          <strong id="sleep-duration-preview">7h 30m</strong>
+        </div>
+
+        <div class="form-field">
+          <label class="field-label" for="sleep-note-input">备注（选填）</label>
+          <input type="text" id="sleep-note-input" class="ios-input" maxlength="300" placeholder="如：深睡不错 / 半夜醒了一次">
+        </div>
+
+        <details class="shortcut-guide-box">
+          <summary>iPhone 快捷指令自动同步（选配）</summary>
+          <p class="modal-hint">在 iPhone「快捷指令」→「自动化」中，设为「关闭睡眠模式 / 起床闹钟停止」时运行：查找健康样本（睡眠）后，向你的私有 Gist <code>PATCH</code> 写入 <code>venrin_metrics.json</code> 即可自动同步到此卡片。</p>
+          <pre class="shortcut-code-sample" id="sleep-shortcut-sample"></pre>
+          <button type="button" class="pill-btn pill-btn-ghost pill-sm" id="copy-sleep-schema-btn">复制 JSON 模板</button>
+        </details>
+      </div>
+
+      <div class="modal-footer modal-footer-split">
+        <button type="button" class="pill-btn pill-btn-danger" id="clear-sleep-btn">清除当日</button>
+        <div class="modal-footer-right">
+          <button type="button" class="pill-btn pill-btn-ghost" data-close-modal="sleep-modal">取消</button>
+          <button type="button" class="pill-btn pill-btn-ink" id="save-sleep-btn">保存</button>
         </div>
       </div>
     </div>

@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'venrin-e6f31a33b2';
+const CACHE_VERSION = 'venrin-c73783bb73';
 const FONT_CACHE = 'venrin-fonts-v1';
 const APP_SHELL_ASSETS = [
   './',
@@ -13,6 +13,7 @@ const APP_SHELL_ASSETS = [
   './js/seeos.js',
   './js/speech.js',
   './js/shortcuts.js',
+  './js/metrics.js',
   './js/sample-data.js',
   './icons/venrin-logo-32.png',
   './icons/venrin-logo-180.png',
