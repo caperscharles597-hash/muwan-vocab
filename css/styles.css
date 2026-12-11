@@ -766,64 +766,6 @@ body[data-space="study"] .space-inbox {
   transition: border-color 0.22s var(--apple-ease), transform 0.16s var(--apple-ease);
 }
 
-.bento-card-wide {
-  grid-column: 1 / -1;
-}
-
-.sleep-time-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.sleep-preview-bar {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-radius: var(--radius-card);
-  border: 1px solid var(--border-subtle);
-  background: var(--panel-glass);
-  font-size: 13px;
-  color: var(--text-secondary);
-}
-
-.sleep-preview-bar strong {
-  font-family: var(--font-serif-en);
-  font-size: 22px;
-  font-weight: 600;
-  color: var(--text-bright);
-  font-variant-numeric: tabular-nums;
-}
-
-.shortcut-guide-box {
-  border-top: 1px solid var(--border-hairline);
-  padding-top: 12px;
-  margin-top: 4px;
-}
-
-.shortcut-guide-box summary {
-  cursor: pointer;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--gold);
-  letter-spacing: 0.03em;
-  user-select: none;
-}
-
-.shortcut-code-sample {
-  margin: 10px 0 8px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border-subtle);
-  background: rgba(0, 0, 0, 0.22);
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  overflow-x: auto;
-  white-space: pre;
-}
-
 button.bento-card:hover {
   border-color: var(--gold-a45);
 }
